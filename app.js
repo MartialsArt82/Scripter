@@ -33,6 +33,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp
 const number = value => Number(value).toLocaleString(document.documentElement.lang);
 const cleanOptions = {
   ALLOWED_TAGS: ['a','b','blockquote','br','code','del','div','em','font','h1','h2','h3','h4','h5','h6','hr','i','img','li','ol','p','pre','s','span','strike','strong','sub','sup','table','tbody','td','th','thead','tr','u','ul'],
+  ALLOW_DATA_ATTR: false,
   ALLOWED_ATTR: ['alt','colspan','rowspan','href','src','style','align','dir','title']
 };
 DOMPurify.addHook('uponSanitizeAttribute', (_node, event) => {
@@ -42,7 +43,8 @@ DOMPurify.addHook('uponSanitizeAttribute', (_node, event) => {
     event.attrValue = event.attrValue.split(';').map(value => value.trim()).filter(value => /^(?:text-align:\s*(?:left|right|center|justify)|text-decoration(?:-line)?:\s*(?:underline|line-through)|font-style:\s*italic|font-weight:\s*(?:bold|[1-9]00))$/i.test(value)).join('; ');
   }
 });
-const sanitize = html => DOMPurify.sanitize(html, cleanOptions);
+const sanitize = (html, keepComments = false) => DOMPurify.sanitize(html, keepComments
+  ? { ...cleanOptions, ADD_ATTR: ['data-comment-id'] } : cleanOptions);
 const chapter = () => state.chapters.find(item => item.id === state.active) || state.chapters[0];
 const words = text => String(text).match(trueWords) || [];
 const counts = new Map();
@@ -101,6 +103,7 @@ function refreshMetrics() {
 }
 function edited() {
   const item = chapter();
+  refreshCommentAnchors();
   item.html = editor.innerHTML === '<br>' ? '' : editor.innerHTML;
   counts.set(item.id, words(editor.innerText).length);
   $('#spell-result').replaceChildren();
@@ -134,7 +137,8 @@ function renderChapter() {
   $('#chapter-number').textContent = t("Kapitel") + ' ' + String(state.chapters.indexOf(item) + 1).padStart(2, '0');
   $('#chapter-title').value = item.title;
   $('#intent').value = item.intent || '';
-  editor.innerHTML = sanitize(item.html || '');
+  editor.innerHTML = sanitize(item.html || '', true);
+  renderComments();
   $('#spell-result').replaceChildren();
   spellRequest++;
   refreshMetrics();
@@ -197,7 +201,7 @@ function insertContent(html, target = chapter().id) {
     showView('editor');
     runEdit('insertHTML', content);
   } else {
-    item.html = sanitize(item.html) + content;
+    item.html = sanitize(item.html, true) + content;
     countChapter(item);
     refreshMetrics();
     queueSave();
@@ -572,6 +576,7 @@ $('#help').onclick = () => {
   if (!mobile) return window.desk.help().catch(errorToast);
   openModal(t("Hilfe"), `<p>${esc(t("Öffne die Navigation, um ein Projekt oder Kapitel auszuwählen. Über die Kapitelwerkzeuge bearbeitest du das Schreibziel und prüfst die Rechtschreibung."))}</p>
     <p>${esc(t("Android speichert Änderungen lokal in der App. Über „Als .scrpt speichern …“ erstellst du eine Datei mit dem Manuskript und allen Anhängen. Unter „Projekt öffnen“ kannst du .scrpt, ältere ZIP-Sicherungen und roman.json importieren."))}</p>
+    <p>${esc(t("Markiere im Manuskript eine Textstelle und wähle Kommentar hinzufügen in der Werkzeugleiste. Die Kommentare erscheinen am rechten Rand. Tippe auf Android auf eine Markierung, um den Kommentar zu öffnen. Kommentare werden mit dem Projekt gespeichert."))}</p>
     <p>${esc(t("Android nutzt die Diktierfunktion des Geräts. Die Transkription importierter Audio- und Videodateien sowie der vollständige Drucksatz stehen in der Desktop-App zur Verfügung."))}</p>`);
 };
 $('#export').onclick = publicationDialog;
@@ -729,6 +734,7 @@ function applyInterfaceLanguage(language) {
   renderChapters();
   $('#chapter-number').textContent = t("Kapitel") + ' ' + String(state.chapters.indexOf(chapter()) + 1).padStart(2, '0');
   renderMaterials();
+  renderComments();
   $('#synonyms').replaceChildren();
   $('#spell-result').replaceChildren();
   lookupRequest++;

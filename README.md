@@ -1,4 +1,4 @@
-# Scripter 1.5
+# Scripter 1.6
 
 Lokale Schreib-App für Romanprojekte unter Windows, macOS, Linux und Android. Installationspakete für Debian/Ubuntu (DEB), Fedora/Nobara (RPM) und Android (APK) sowie portable Desktop-Pakete stehen unter [Releases](https://github.com/MartialsArt82/Scripter/releases).
 
@@ -21,20 +21,20 @@ Die Synonymdatenbank ist im Quellcodearchiv enthalten. Sie lässt sich mit `pyth
 
 ## Portable Pakete erstellen
 
-`tools/pack.cjs` sammelt die App-Dateien und die installierten JavaScript-Laufzeitabhängigkeiten in einem Electron-ASAR. Browser- und Pandoc-Archive stammen aus den offiziellen Veröffentlichungen. Das Python-Skript entpackt die Plattformarchive, ergänzt die App und signiert die macOS-Variante lokal oder mit `RCODESIGN` ad hoc. Entpackte Arbeitsdateien bleiben im Build-Ordner.
+`tools/pack.cjs` sammelt die App-Dateien und die installierten JavaScript-Laufzeitabhängigkeiten in einem Electron-ASAR. Browser- und Pandoc-Archive stammen aus den offiziellen Veröffentlichungen. Das Python-Skript entpackt die Plattformarchive, ergänzt die App und signiert die macOS-Variante auf macOS ad hoc. Entpackte Arbeitsdateien bleiben im Build-Ordner.
 
 ```sh
 npm run pack -- /absoluter/build-ordner
 python3 tools/package.py linux-x64 /absoluter/build-ordner /absoluter/runtime-ordner /absoluter/ausgabeordner
 ```
 
-Benötigt werden im Runtime-Ordner die Plattformarchive `<ziel>.zip` für Electron 40.10.6 und `<ziel>-pandoc.zip` beziehungsweise `linux-x64-pandoc.tar.gz` für Pandoc 3.14, außerdem `pandoc-COPYING.md`. Für macOS müssen `codesign` auf dem Mac oder `RCODESIGN=/pfad/zu/rcodesign` unter Linux verfügbar sein. Weitere Ziele sind `win32-x64`, `darwin-arm64` und `darwin-x64`.
+Benötigt werden im Runtime-Ordner die Plattformarchive `<ziel>.zip` für Electron 40.10.6 und `<ziel>-pandoc.zip` beziehungsweise `linux-x64-pandoc.tar.gz` für Pandoc 3.14, außerdem `pandoc-COPYING.md`. Für macOS werden `codesign` und `ditto` auf einem Mac verwendet. Weitere Ziele sind `win32-x64`, `darwin-arm64` und `darwin-x64`.
 
 ## GitHub-Release
 
-Der Workflow auf `codex/scripter-release-1.5` baut vier portable Pakete, das Fedora/Nobara-RPM, das Debian-Paket und die Android-App. Nach der APK-Signaturprüfung und dem Abgleich der SHA-256-Prüfsummen veröffentlicht er die Dateien unter **Assets**.
+Der Workflow auf `codex/scripter-release-1.6` baut vier portable Pakete, das Fedora/Nobara-RPM, das Debian-Paket und die Android-App. Nach der APK-Signaturprüfung und dem Abgleich der SHA-256-Prüfsummen veröffentlicht er die Dateien unter **Assets**.
 
-`bash tools/release-build.sh /absoluter/ausgabeordner` führt denselben Build unter Linux x64 mit `rpmbuild`, `rpm`, `desktop-file-validate`, `dpkg-deb`, JDK 17 und Android SDK 35 aus. Das Skript lädt die geprüften Electron-, Pandoc- und Signierwerkzeuge bei Bedarf herunter.
+`bash tools/release-build.sh /absoluter/ausgabeordner` führt denselben Build unter Linux x64 mit `rpmbuild`, `rpm`, `desktop-file-validate`, `dpkg-deb`, JDK 17 und Android SDK 35 aus. Der separate macOS-Job erzeugt die beiden Mac-ZIPs mit `tools/release-macos.sh`. Der Linux-Release-Build erwartet sie im Ausgabeordner.
 
 ## Android-Paket bauen
 
@@ -54,6 +54,8 @@ Android verwendet den System-Dateidialog für Material, Projektdateien und Expor
 Eine `.scrpt`-Datei ist ein ZIP-Container mit `roman.json` und den Anhängen unter `Material/`. Das Manuskript verwendet formatiertes HTML. Desktop-Projekte werden standardmäßig als `.scrpt` angelegt. Scripter speichert zuerst im lokalen Arbeitsordner und ersetzt das Paket nach erfolgreichem Schreiben. Wenn eine andere Anwendung oder der Cloud-Dienst das Paket geändert hat, kannst du deinen Arbeitsstand als separate Datei sichern.
 
 Vorhandene Projekte lassen sich über `roman.json` oder eine ältere Scripter-ZIP-Sicherung öffnen. Mit **Als .scrpt speichern …** kannst du sie umwandeln. Android speichert das Arbeitsprojekt lokal in der App. Zum Übertragen exportierst du über denselben Menüpunkt eine neue `.scrpt`-Datei und importierst sie auf dem anderen Gerät.
+
+Kommentare werden zusammen mit ihren farbigen Markierungen, Antworten und Erledigt-Status gespeichert. Buch- und Manuskriptexporte enthalten den Text ohne Kommentarmarkierungen.
 
 Die Bedienung, Installation der Spracherkennung, optionalen Systemprogramme und Exportgrenzen stehen in `hilfe.html` und `STARTEN.txt`.
 

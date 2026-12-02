@@ -16,7 +16,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 
 assets="$scratch/assets"
 mkdir -p "$assets"/{node_modules/dompurify/dist,spell} "$scratch"/{classes,dex,generated/de/scripter/mobile} "$(dirname "$output")"
-cp app.js appearance.js appearance-ui.js i18n.js i18n-ui.js i18n-messages.js speech-ui.js storyboard.js project-validation.js style.css mobile.css "$assets/"
+cp app.js comments.js appearance.js appearance-ui.js i18n.js i18n-ui.js i18n-messages.js speech-ui.js storyboard.js project-validation.js style.css mobile.css "$assets/"
 cp -r assets data fonts icons "$assets/"
 cp android/mobile-desk.js "$assets/"
 cp speech.cjs "$assets/speech-rules.js"

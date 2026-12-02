@@ -1,7 +1,6 @@
 """Combine the Electron and Pandoc archives with the prepared app."""
 from pathlib import Path
 import json
-import os
 import plistlib
 import shutil
 import subprocess
@@ -67,17 +66,15 @@ shutil.copy2(runtime / "pandoc-COPYING.md", resources / "Pandoc-Lizenz.md")
 shutil.copy2(PROJECT / "STARTEN.txt", outer)
 stem = output / f"{product}-{version}-{label}"
 if mac:
-    if os.environ.get("RCODESIGN"):
-        subprocess.run([os.environ["RCODESIGN"], "sign", str(bundle)], check=True)
-    else:
-        subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(bundle)], check=True)
-    entries = [bundle.name, "STARTEN.txt", "LICENSE", "LICENSES.chromium.html"]
-elif not linux:
-    entries = [product]
-if linux:
+    subprocess.run(["codesign", "--force", "--deep", "--sign", "-", "--timestamp=none", str(bundle)], check=True)
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(bundle)], check=True)
+    dest = Path(str(stem) + ".zip")
+    dest.unlink(missing_ok=True)
+    subprocess.run(["ditto", "-c", "-k", "--sequesterRsrc", str(stage), str(dest)], check=True)
+elif linux:
     with tarfile.open(str(stem) + ".tar.gz", "w:gz", compresslevel=5) as archive:
         archive.add(outer, arcname=product)
 else:
     dest = Path(str(stem) + ".zip")
     dest.unlink(missing_ok=True)
-    subprocess.run(["zip", "-q", "-5", "-r", "-y", str(dest), *[name for name in entries if (stage / name).exists()]], cwd=stage, check=True)
+    subprocess.run(["zip", "-q", "-5", "-r", "-y", str(dest), product], cwd=stage, check=True)
