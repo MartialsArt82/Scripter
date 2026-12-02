@@ -4,9 +4,31 @@ const projectValidation = (() => {
   const { normalizeProjectStyle } = typeof module === 'undefined' ? appearance : require('./appearance.js');
   const { normalizeSpeechRules } = typeof module === 'undefined' ? speechRules : require('./speech.cjs');
 
+  function normalizeComments(input) {
+    if (!Array.isArray(input)) return [];
+    const ids = new Set();
+    return input.flatMap(comment => {
+      if (!/^[a-f0-9-]{36}$/.test(comment?.id ?? '') || ids.has(comment.id) ||
+        typeof comment.body !== 'string' || !comment.body.trim()) return [];
+      ids.add(comment.id);
+      return [{
+        id: comment.id,
+        quote: String(comment.quote ?? '').slice(0, 400),
+        body: comment.body.slice(0, 4000),
+        color: ['yellow', 'blue', 'rose'].includes(comment.color) ? comment.color : 'yellow',
+        resolved: comment.resolved === true,
+        replies: (Array.isArray(comment.replies) ? comment.replies : [])
+          .filter(reply => typeof reply === 'string' && reply.trim()).map(reply => reply.slice(0, 4000))
+      }];
+    });
+  }
+
   function validProject(value) {
     if (value?.version !== 1 || !Array.isArray(value.chapters) || !value.chapters.length || !Array.isArray(value.assets)) throw new Error('Diese Datei ist kein Scripter-Projekt.');
     Object.assign(value, normalizeProjectStyle(value));
+    for (const chapter of value.chapters) {
+      if (chapter?.comments !== undefined) chapter.comments = normalizeComments(chapter.comments);
+    }
     const chapters = new Set(value.chapters.map(chapter => chapter.id));
     const position = number => Math.round(Math.max(0, Math.min(100000, Number(number) || 0)));
     value.storyboard = (Array.isArray(value.storyboard) ? value.storyboard : []).filter(note => typeof note?.id === 'string').map(note => ({

@@ -1,17 +1,15 @@
-## Neu in Scripter 1.5
+## Neu in Scripter 1.6
 
-- **Eine Datei pro Roman.** `.scrpt` bündelt Manuskript, Kapitel, Storyboard, Projekteinstellungen und Anhänge. Am Desktop legt Scripter neue Projekte direkt in diesem Format an und aktualisiert die Datei beim Speichern.
-- **Bestehende Projekte umwandeln.** Öffne die bisherige `roman.json` oder eine ältere Scripter-ZIP-Sicherung und wähle im Projektmenü **Als .scrpt speichern …**.
-- **Zwischen Desktop und Android wechseln.** Android speichert den Arbeitsstand lokal in der App. Im Projektmenü kannst du eine `.scrpt`-Datei exportieren und auf dem anderen Gerät wieder öffnen.
+- **Kommentare am Rand.** Markiere ein Wort, einen Satz oder mehrere Absätze, wähle eine Farbe und hinterlasse einen Kommentar. Du kannst antworten, erledigte Kommentare ausblenden und zwischen Kommentar und Textstelle springen. Kommentare bleiben in der Projektdatei erhalten. Bei einem Buch- oder Manuskriptexport wird der Text ohne Kommentarmarkierungen ausgegeben.
+- **macOS-Paket repariert.** Beide Mac-ZIPs werden auf macOS signiert und nach dem Entpacken geprüft. Der Apple-Silicon-Build wird zusätzlich auf einem ARM-Mac gestartet. Die Pakete sind ad hoc signiert. macOS kann beim ersten Öffnen eine manuelle Freigabe verlangen.
 
-Unter **Assets** findest du die Pakete für Windows, macOS, Linux und Android sowie die Prüfsummen.
+Alle Downloads findest du unter **Assets**.
 
 **English below**
 
-## What's new in Scripter 1.5
+## What's new in Scripter 1.6
 
-- **One file per novel.** The `.scrpt` format bundles the manuscript, chapters, storyboard, project settings and attachments. On desktop, Scripter creates new projects in this format and updates the file when you save.
-- **Convert existing projects.** Open the original `roman.json` or an older Scripter ZIP backup and choose **Save as .scrpt …** in the project menu.
-- **Move between desktop and Android.** Android saves your working project locally. Export a `.scrpt` file from the project menu and open it on the other device.
+- **Margin comments.** Highlight a word, sentence, or several paragraphs and add a comment with the color of your choice. Reply, hide resolved threads and jump between the comment and its passage. Comments are saved with the project. Book and manuscript exports omit comment highlights.
+- **Repaired macOS package.** Both Mac ZIP files are signed on macOS and verified after extraction. The Apple Silicon build is also launched on an ARM Mac. The packages are ad-hoc signed. macOS may require manual approval on first launch.
 
-Download the Windows, macOS, Linux and Android packages and their checksums under **Assets**.
+Find all downloads under **Assets**.

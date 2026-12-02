@@ -1,4 +1,4 @@
-SCRIPTER 1.5
+SCRIPTER 1.6
 
 Windows x64
   Die ZIP-Datei vollständig entpacken. Im Ordner „Scripter“
@@ -6,11 +6,11 @@ Windows x64
 
 Debian und Ubuntu x64
   Im Download-Ordner im Terminal installieren:
-    sudo apt install ./scripter_1.5_amd64.deb
+    sudo apt install ./scripter_1.6_amd64.deb
   „Scripter“ über die Anwendungsübersicht öffnen.
 
 Android (ab Version 8.0)
-  Scripter-1.5-Android.apk herunterladen und antippen. Falls Android nach
+  Scripter-1.6-Android.apk herunterladen und antippen. Falls Android nach
   der Erlaubnis für diese Quelle fragt, erteile sie dem Browser oder der
   Dateien-App, aus der du das Paket öffnest.
   Android speichert den Arbeitsstand lokal in der App. Wähle im
@@ -22,7 +22,7 @@ Android (ab Version 8.0)
 
 Fedora und Nobara x64
   Das RPM herunterladen und per Terminal installieren:
-    sudo dnf install ./scripter-1.5-1.x86_64.rpm
+    sudo dnf install ./scripter-1.6-1.x86_64.rpm
   „Scripter“ über die Anwendungsübersicht öffnen. Unter GNOME mit
   Rechtsklick auf das Symbol und „Zu Favoriten hinzufügen“ anheften.
   Unter KDE im Anwendungsmenü oder in der Taskleiste anheften.
@@ -39,10 +39,11 @@ macOS
   Apple Silicon (M1 und neuer) verwendet macOS-Apple-Silicon.
   Intel-Macs verwenden macOS-Intel. Die ZIP-Datei mit dem Finder
   entpacken und „Scripter.app“ in „Programme“ verschieben.
-  Die App ist ohne Apple-Developer-ID bereitgestellt. Falls macOS den
-  ersten Start blockiert, öffne „Systemeinstellungen“ → „Datenschutz &
-  Sicherheit“ und wähle bei Scripter „Dennoch öffnen“, sofern du
-  der Datei vertraust. Unternehmensgeräte können eigene Regeln haben.
+  Die App wird direkt auf macOS signiert. Diese Signatur verwendet
+  keine Apple-Developer-ID. Falls Gatekeeper die App blockiert, prüfe
+  zuerst den Download gegen SHA256SUMS.txt. Öffne anschließend
+  „Systemeinstellungen“ → „Datenschutz & Sicherheit“ und wähle für
+  Scripter „Dennoch öffnen“, wenn die Schaltfläche angeboten wird.
   Die Mindestversion für den eingebetteten Pandoc-Build ist macOS 13.
 
 Erste Schritte
