@@ -39,7 +39,8 @@ const highlightColors = {
   Orange: 'rgb(255, 216, 177)',
   Violett: 'rgb(231, 210, 252)'
 };
-const highlightStyles = new Set(Object.values(highlightColors).map(color => 'background-color: ' + color));
+const highlightStyles = new Map(Object.values(highlightColors).map(color =>
+  [('background-color:' + color).replace(/\s/g, ''), 'background-color: ' + color]));
 const cleanOptions = {
   ALLOWED_TAGS: ['a','b','blockquote','br','code','del','div','em','font','h1','h2','h3','h4','h5','h6','hr','i','img','li','ol','p','pre','s','span','strike','strong','sub','sup','table','tbody','td','th','thead','tr','u','ul'],
   ALLOW_DATA_ATTR: false,
@@ -49,7 +50,11 @@ DOMPurify.addHook('uponSanitizeAttribute', (_node, event) => {
   if (event.attrName === 'src' && !/^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[a-z0-9+/=]+$/i.test(event.attrValue)) event.keepAttr = false;
   if (event.attrName === 'href' && !/^https?:\/\//i.test(event.attrValue)) event.keepAttr = false;
   if (event.attrName === 'style') {
-    event.attrValue = event.attrValue.split(';').map(value => value.trim()).filter(value => highlightStyles.has(value) || /^(?:text-align:\s*(?:left|right|center|justify)|text-decoration(?:-line)?:\s*(?:underline|line-through)|font-style:\s*italic|font-weight:\s*(?:bold|[1-9]00))$/i.test(value)).join('; ');
+    event.attrValue = event.attrValue.split(';').map(value => value.trim()).map(value => {
+      const highlight = highlightStyles.get(value.toLowerCase().replace(/\s/g, ''));
+      if (highlight) return highlight;
+      return /^(?:text-align:\s*(?:left|right|center|justify)|text-decoration(?:-line)?:\s*(?:underline|line-through)|font-style:\s*italic|font-weight:\s*(?:bold|[1-9]00))$/i.test(value) ? value : '';
+    }).filter(Boolean).join('; ');
   }
 });
 const sanitize = (html, keepComments = false) => DOMPurify.sanitize(html, keepComments
@@ -506,7 +511,17 @@ let printingChapter = false;
 async function printChapter() {
   if (!state || printingChapter || modal.open) return;
   printingChapter = true;
-  try { await window.desk.publish('print-chapter', manuscript('chapter')); }
+  try {
+    const item = chapter();
+    const printDocument = {
+      title: state.title,
+      author: state.author,
+      settings: state.settings,
+      editorTypography: { textSize: readingAccess.textSize, lineHeight: readingAccess.lineHeight },
+      chapters: [{ title: item.title || t("Ohne Titel"), html: chapterPrintHtml() }]
+    };
+    await window.desk.publish('print-chapter', printDocument);
+  }
   catch (error) { errorToast(error); }
   finally { printingChapter = false; }
 }

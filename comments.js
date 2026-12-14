@@ -31,6 +31,27 @@ function updateCommentMarkers() {
   return anchored;
 }
 
+const commentPrintColors = {
+  yellow: '#f8e29e', blue: '#c9e6f4', rose: '#f8d3df',
+  green: '#ceebc9', orange: '#ffdec3', violet: '#e9daf7'
+};
+
+function chapterPrintHtml() {
+  const template = document.createElement('template');
+  template.innerHTML = sanitize(editor.innerHTML, true);
+  const colors = new Map(activeComments()
+    .filter(comment => !comment.resolved || showResolvedComments.checked)
+    .map(comment => [comment.id, comment.color]));
+  for (const mark of template.content.querySelectorAll('[data-comment-id]')) {
+    const color = colors.get(mark.dataset.commentId);
+    if (Object.hasOwn(commentPrintColors, color) && !mark.style.backgroundColor) {
+      mark.style.backgroundColor = commentPrintColors[color];
+    }
+    mark.removeAttribute('data-comment-id');
+  }
+  return template.innerHTML;
+}
+
 function refreshCommentAnchors() {
   if (!activeComments().length) return;
   const anchored = updateCommentMarkers();
