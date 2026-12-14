@@ -52,6 +52,9 @@ resources.mkdir(exist_ok=True)
 (resources / "default_app.asar").unlink(missing_ok=True)
 shutil.copy2(build / "app.asar", resources)
 shutil.copytree(build / "app.asar.unpacked", resources / "app.asar.unpacked")
+if linux:
+    subprocess.run(["bash", str(PROJECT / "tools/build-linux-print.sh"), str(resources / "scripter-print")], check=True)
+    shutil.copy2(PROJECT / "tools/linux-print-LICENSE.txt", resources)
 pandoc = resources / Path(binary).name
 if linux:
     with tarfile.open(runtime / (target + "-pandoc.tar.gz")) as archive, pandoc.open("wb") as dest:

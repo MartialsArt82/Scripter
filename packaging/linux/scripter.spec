@@ -11,7 +11,7 @@ Source0:        Scripter-%{version}-Fedora-Nobara-x64.tar.gz
 Source1:        de.scripter.Scripter.desktop
 Source2:        de.scripter.Scripter.svg
 AutoReqProv:    no
-Requires:       alsa-lib, at-spi2-core, cairo, cups-libs, dbus-libs, expat, glib2, glibc, gtk3
+Requires:       alsa-lib, at-spi2-core, cairo, cups-libs, dbus-libs, expat, glib2, glibc, gtk3, poppler-glib
 Requires:       libatomic, libgcc, libstdc++, libX11, libXcomposite, libXdamage, libXext, libXfixes, libXrandr
 Requires:       libxcb, libxkbcommon, libxcrypt, mesa-libgbm, nspr, nss, pango, systemd-libs
 

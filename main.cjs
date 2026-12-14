@@ -394,9 +394,33 @@ function printPdf(html) {
   return withPrintDocument(html, contents =>
     contents.printToPDF({ preferCSSPageSize: true, printBackground: true }));
 }
+async function printLinuxChapter(html, title) {
+  const helper = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, 'build'), 'scripter-print');
+  const owner = main;
+  const abort = new AbortController();
+  const closeDialog = () => abort.abort();
+  const temp = await tempDir();
+  try {
+    if (owner.isDestroyed()) return false;
+    owner.once('closed', closeDialog);
+    const bytes = await printPdf(html);
+    const filename = path.join(temp, 'kapitel.pdf');
+    await fsp.writeFile(filename, bytes, { mode: 0o600 });
+    const output = await run(helper, [filename, title], { signal: abort.signal });
+    return output.trim() !== 'cancelled';
+  } catch (error) {
+    if (abort.signal.aborted) return false;
+    console.error('Linux print failed:', error);
+    throw new Error(t("Das Kapitel konnte nicht gedruckt werden."));
+  } finally {
+    owner.removeListener('closed', closeDialog);
+    await fsp.rm(temp, { recursive: true, force: true });
+  }
+}
 function printChapter(manuscript) {
   const item = manuscript.chapters[0];
   const html = bookHtml({ ...manuscript, title: item.title }, [item], { ...manuscript.settings, trim: 'a4' }, true, true);
+  if (isLinux) return printLinuxChapter(html, item.title);
   return withPrintDocument(html, contents => new Promise((resolve, reject) => {
     contents.print({ pageSize: 'A4', printBackground: true }, (success, reason) => {
       if (success || /cancel/i.test(reason)) resolve(success);

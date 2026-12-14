@@ -11,6 +11,7 @@ trap 'rm -rf -- "$scratch"' EXIT
 stage="$scratch/package"
 install -d "$stage"/{DEBIAN,opt/scripter,usr/bin}
 tar -xzf "$output/Scripter-$version-Fedora-Nobara-x64.tar.gz" --strip-components=1 -C "$stage/opt/scripter"
+test -x "$stage/opt/scripter/resources/scripter-print"
 ln -s /opt/scripter/Scripter "$stage/usr/bin/scripter"
 install -Dm644 packaging/linux/de.scripter.Scripter.desktop "$stage/usr/share/applications/de.scripter.Scripter.desktop"
 install -Dm644 packaging/linux/de.scripter.Scripter.svg "$stage/usr/share/icons/hicolor/scalable/apps/de.scripter.Scripter.svg"

@@ -18,7 +18,7 @@ rpmbuild --define "_topdir $scratch" --define "scripter_version $version" \
 rpmfile="$scratch/RPMS/x86_64/scripter-$version-1.x86_64.rpm"
 rpm -K --nosignature "$rpmfile"
 files=$(rpm -qpl "$rpmfile")
-for expected in /opt/scripter/Scripter /usr/bin/scripter /usr/share/applications/de.scripter.Scripter.desktop /usr/share/icons/hicolor/scalable/apps/de.scripter.Scripter.svg; do
+for expected in /opt/scripter/Scripter /opt/scripter/resources/scripter-print /usr/bin/scripter /usr/share/applications/de.scripter.Scripter.desktop /usr/share/icons/hicolor/scalable/apps/de.scripter.Scripter.svg; do
   grep -Fxq "$expected" <<< "$files"
 done
 cp "$rpmfile" "$output/"
