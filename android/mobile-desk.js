@@ -92,17 +92,19 @@
     const [width,height] = sizes[chapterOnly ? 'a4' : settings.trim] || sizes.trade;
     const number = (key, min, max, fallback) => Math.min(max, Math.max(min, Number(settings[key]) || fallback));
     const margin = number('margins',11,35,19);
-    const size = number('size',8,20,11);
-    const lineHeight = number('leading',1.1,2.2,1.5);
+    const access = chapterOnly ? appearance.normalizeAccess(book.editorTypography) : null;
+    const size = access ? `${access.textSize}px` : `${number('size',8,20,11)}pt`;
+    const lineHeight = access?.lineHeight ?? number('leading',1.1,2.2,1.5);
     const font = appearance.fontStack(settings.font);
     const pageNumbers = settings.pageNumbers ? '@bottom-center{content:counter(page);font-size:9pt}' : '';
     const style = `
       @page{size:${width}mm ${height}mm;margin:${margin}mm;${pageNumbers}}
       ${chapterOnly ? '' : '@page :first{@bottom-center{content:none}}'}
-      body{margin:0;color:#222;font:${size}pt/${lineHeight} ${font};overflow-wrap:anywhere}
+      body{margin:0;color:${chapterOnly ? '#000' : '#222'};font:${size}/${lineHeight} ${font};overflow-wrap:anywhere}
       header{text-align:center;padding-top:26%}header+section,section+section{break-before:page}
-      [style*="background-color:"]{print-color-adjust:exact}
+      [style*="background-color:"]{-webkit-print-color-adjust:exact;print-color-adjust:exact;forced-color-adjust:none}
       h2,h3{break-after:avoid}p{widows:3;orphans:3;margin:0 0 .7em}
+      ${chapterOnly ? 'section p, section div { margin: 0 0 .9em; }' : ''}
       img{max-width:100%;max-height:65vh;object-fit:contain}
       @media screen{body{max-width:720px;margin:auto;padding:1.5rem}header{padding-top:0}}
     `;

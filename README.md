@@ -1,4 +1,4 @@
-# Scripter 1.7.1
+# Scripter 1.7.2
 
 Lokale Schreib-App für Romanprojekte unter Windows, macOS, Linux und Android. Installationspakete für Debian/Ubuntu (DEB), Fedora/Nobara (RPM) und Android (APK) sowie portable Desktop-Pakete stehen unter [Releases](https://github.com/MartialsArt82/Scripter/releases).
 
@@ -34,7 +34,7 @@ Benötigt werden im Runtime-Ordner die Plattformarchive `<ziel>.zip` für Electr
 
 ## GitHub-Release
 
-Der Workflow auf `codex/scripter-print-fix` baut vier portable Pakete, das Fedora/Nobara-RPM, das Debian-Paket und die Android-App. Nach der APK-Signaturprüfung und dem Abgleich der SHA-256-Prüfsummen veröffentlicht er die Dateien unter **Assets**.
+Der Workflow auf `codex/scripter-print-style` baut vier portable Pakete, das Fedora/Nobara-RPM, das Debian-Paket und die Android-App. Nach der APK-Signaturprüfung und dem Abgleich der SHA-256-Prüfsummen veröffentlicht er die Dateien unter **Assets**.
 
 `bash tools/release-build.sh /absoluter/ausgabeordner` führt denselben Build unter Linux x64 mit `rpmbuild`, `rpm`, `desktop-file-validate`, `dpkg-deb`, JDK 17 und Android SDK 35 sowie den Entwicklungspaketen für GTK 3 und Poppler GLib aus. Der separate macOS-Job erzeugt die beiden Mac-ZIPs mit `tools/release-macos.sh`. Der Linux-Release-Build erwartet sie im Ausgabeordner.
 

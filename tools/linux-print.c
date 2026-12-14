@@ -50,7 +50,13 @@ int main(int argc, char **argv)
     gtk_paper_size_free(paper);
     g_object_unref(setup);
 
+    GtkPrintSettings *settings = gtk_print_settings_new();
+    gtk_print_settings_set_use_color(settings, TRUE);
+    gtk_print_operation_set_print_settings(operation, settings);
+    g_object_unref(settings);
     gtk_print_operation_set_unit(operation, GTK_UNIT_POINTS);
+    // The chapter PDF already includes the selected book margins.
+    gtk_print_operation_set_use_full_page(operation, TRUE);
     gtk_print_operation_set_embed_page_setup(operation, TRUE);
     gtk_print_operation_set_job_name(operation, argv[2]);
     gtk_print_operation_set_n_pages(operation, poppler_document_get_n_pages(document));
