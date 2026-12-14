@@ -1,11 +1,11 @@
 name: Scripter-Release
 on:
   push:
-    branches: [codex/scripter-release-1.6]
+    branches: [codex/scripter-release-1.7]
   workflow_dispatch:
 
 concurrency:
-  group: scripter-release-1-6
+  group: scripter-release-1-7
   cancel-in-progress: false
 
 jobs:

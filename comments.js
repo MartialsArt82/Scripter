@@ -3,7 +3,7 @@
 const commentPanel = document.querySelector('#comment-panel');
 const commentList = document.querySelector('#comment-list');
 const showResolvedComments = document.querySelector('#show-resolved-comments');
-const commentColors = { yellow: 'Gelb', blue: 'Blau', rose: 'Rosé' };
+const { commentColors } = appearance;
 let visibleAnchorIds = new Set();
 
 function activeComments() {

@@ -6,3 +6,12 @@
 @font-face{font-family:"Courier Prime";font-style:normal;font-weight:700;font-display:swap;src:url("CourierPrime-Bold.ttf") format("truetype")}
 @font-face{font-family:"Courier Prime";font-style:italic;font-weight:400;font-display:swap;src:url("CourierPrime-Italic.ttf") format("truetype")}
 @font-face{font-family:"Courier Prime";font-style:italic;font-weight:700;font-display:swap;src:url("CourierPrime-BoldItalic.ttf") format("truetype")}
+@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url("inter-normal.ttf") format("truetype")}
+@font-face{font-family:"Inter";font-style:italic;font-weight:100 900;font-display:swap;src:url("inter-italic.ttf") format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-style:normal;font-weight:200 800;font-display:swap;src:url("atkinsonhyperlegiblenext-normal.ttf") format("truetype")}
+@font-face{font-family:"Atkinson Hyperlegible Next";font-style:italic;font-weight:200 800;font-display:swap;src:url("atkinsonhyperlegiblenext-italic.ttf") format("truetype")}
+@font-face{font-family:"Lexend";font-style:normal;font-weight:100 900;font-display:swap;src:url("lexend-normal.ttf") format("truetype")}
+@font-face{font-family:"Nunito";font-style:normal;font-weight:200 1000;font-display:swap;src:url("nunito-normal.ttf") format("truetype")}
+@font-face{font-family:"Nunito";font-style:italic;font-weight:200 1000;font-display:swap;src:url("nunito-italic.ttf") format("truetype")}
+@font-face{font-family:"Work Sans";font-style:normal;font-weight:100 900;font-display:swap;src:url("worksans-normal.ttf") format("truetype")}
+@font-face{font-family:"Work Sans";font-style:italic;font-weight:100 900;font-display:swap;src:url("worksans-italic.ttf") format("truetype")}

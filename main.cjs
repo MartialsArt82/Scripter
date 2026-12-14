@@ -375,20 +375,37 @@ async function insertable(id) {
     if (temp) await fsp.rm(temp, { recursive: true, force: true });
   }
 }
-async function printPdf(html) {
+async function withPrintDocument(html, action) {
   const temp = await tempDir();
-  const win = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  const win = new BrowserWindow({ parent: main, show: false, webPreferences: { javascript: false, sandbox: true } });
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.webContents.on('will-navigate', event => event.preventDefault());
   try {
     const filename = path.join(temp, 'buch.html');
     await fsp.writeFile(filename, html);
     await win.loadFile(filename);
-    return await win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true });
+    return await action(win.webContents);
   } finally {
-    win.destroy();
+    if (!win.isDestroyed()) win.destroy();
     await fsp.rm(temp, { recursive: true, force: true });
   }
 }
+function printPdf(html) {
+  return withPrintDocument(html, contents =>
+    contents.printToPDF({ preferCSSPageSize: true, printBackground: true }));
+}
+function printChapter(manuscript) {
+  const item = manuscript.chapters[0];
+  const html = bookHtml({ ...manuscript, title: item.title }, [item], { ...manuscript.settings, trim: 'a4' }, true, true);
+  return withPrintDocument(html, contents => new Promise((resolve, reject) => {
+    contents.print({ pageSize: 'A4', printBackground: true }, (success, reason) => {
+      if (success || /cancel/i.test(reason)) resolve(success);
+      else reject(new Error(t("Das Kapitel konnte nicht gedruckt werden.")));
+    });
+  }));
+}
 async function publish(format, manuscript) {
+  if (format === 'print-chapter') return printChapter(manuscript);
   if (format === 'preview') {
     const bytes = await printPdf(bookHtml(manuscript, manuscript.chapters, manuscript.settings, true));
     const preview = new BrowserWindow({ parent: main, width: 1160, height: 840, minWidth: 540, frame: !isLinux, title: t("Satzvorschau"), autoHideMenuBar: true,

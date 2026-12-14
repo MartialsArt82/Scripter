@@ -1,7 +1,7 @@
 'use strict';
 
 const projectValidation = (() => {
-  const { normalizeProjectStyle } = typeof module === 'undefined' ? appearance : require('./appearance.js');
+  const { normalizeProjectStyle, commentColors } = typeof module === 'undefined' ? appearance : require('./appearance.js');
   const { normalizeSpeechRules } = typeof module === 'undefined' ? speechRules : require('./speech.cjs');
 
   function normalizeComments(input) {
@@ -15,7 +15,7 @@ const projectValidation = (() => {
         id: comment.id,
         quote: String(comment.quote ?? '').slice(0, 400),
         body: comment.body.slice(0, 4000),
-        color: ['yellow', 'blue', 'rose'].includes(comment.color) ? comment.color : 'yellow',
+        color: Object.hasOwn(commentColors, comment.color) ? comment.color : 'yellow',
         resolved: comment.resolved === true,
         replies: (Array.isArray(comment.replies) ? comment.replies : [])
           .filter(reply => typeof reply === 'string' && reply.trim()).map(reply => reply.slice(0, 4000))

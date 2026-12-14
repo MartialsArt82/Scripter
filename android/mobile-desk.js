@@ -82,14 +82,14 @@
     return url;
   }
 
-  function publicationMarkup(book) {
-    return `<header><h1>${esc(book.title)}</h1><p>${esc(book.author)}</p></header>` +
+  function publicationMarkup(book, chapterOnly = false) {
+    return (chapterOnly ? '' : `<header><h1>${esc(book.title)}</h1><p>${esc(book.author)}</p></header>`) +
       book.chapters.map(chapter => `<section><h2>${esc(chapter.title)}</h2>${chapter.html}</section>`).join('');
   }
-  function publication(book) {
+  function publication(book, chapterOnly = false, printing = false) {
     const settings = book.settings;
     const sizes = { trade: [135,215], pocket: [120,190], a5: [148,210], a4: [210,297], us: [152.4,228.6] };
-    const [width,height] = sizes[settings.trim] || sizes.trade;
+    const [width,height] = sizes[chapterOnly ? 'a4' : settings.trim] || sizes.trade;
     const number = (key, min, max, fallback) => Math.min(max, Math.max(min, Number(settings[key]) || fallback));
     const margin = number('margins',11,35,19);
     const size = number('size',8,20,11);
@@ -98,14 +98,15 @@
     const pageNumbers = settings.pageNumbers ? '@bottom-center{content:counter(page);font-size:9pt}' : '';
     const style = `
       @page{size:${width}mm ${height}mm;margin:${margin}mm;${pageNumbers}}
-      @page :first{@bottom-center{content:none}}
+      ${chapterOnly ? '' : '@page :first{@bottom-center{content:none}}'}
       body{margin:0;color:#222;font:${size}pt/${lineHeight} ${font};overflow-wrap:anywhere}
-      header{text-align:center;padding-top:26%}section{break-before:page}
+      header{text-align:center;padding-top:26%}header+section,section+section{break-before:page}
+      [style*="background-color:"]{print-color-adjust:exact}
       h2,h3{break-after:avoid}p{widows:3;orphans:3;margin:0 0 .7em}
       img{max-width:100%;max-height:65vh;object-fit:contain}
       @media screen{body{max-width:720px;margin:auto;padding:1.5rem}header{padding-top:0}}
     `;
-    return { width, height, html: `<!doctype html><html lang="${locales[settings.lang] || 'de'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(book.title)}</title><style>${style}</style><body>${publicationMarkup(book)}</body></html>` };
+    return { width, height, html: `<!doctype html><html lang="${locales[settings.lang] || 'de'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(book.title)}</title>${printing ? '<link rel="stylesheet" href="/fonts/fonts.css">' : ''}<style>${style}</style><body>${publicationMarkup(book, chapterOnly)}</body></html>` };
   }
 
   function epub(book) {
@@ -234,9 +235,12 @@
     publicationMarkup,
     publish: async (format, book) => {
       const title = book.title;
-      if (format === 'pdf') {
-        return request('print', { title, ...publication(book) });
+      if (format === 'print-chapter') {
+        const chapter = book.chapters[0];
+        const title = chapter.title;
+        return request('print', { title, ...publication({ ...book, title, chapters: [chapter] }, true, true) });
       }
+      if (format === 'pdf') return request('print', { title, ...publication(book, false, true) });
       const options = { mime: formatTypes[format], filename: fileStem(title) + '.' + format };
       if (format === 'epub') return request('export', { ...options, ...epub(book) });
       return request('export', { ...options, contents: format === 'html' ? publication(book).html : plainText(book) });

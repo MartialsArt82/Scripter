@@ -289,7 +289,7 @@ globalThis.scripterI18n.loadLanguage("en", {
   "Schrift für Manuskript und Buchsatz": "Manuscript and layout font",
   "Schriftgröße in pt": "Font size in pt",
   "Science-Fiction": "Science fiction",
-  "Scripter 1.6 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.6 · Electron, Hunspell, MyThes and faster-whisper. The dictionary data comes from the LibreOffice dictionaries. License and source information is included in the package or in the source code.",
+  "Scripter 1.7 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.7 · Electron, Hunspell, MyThes and faster-whisper. The dictionary data comes from the LibreOffice dictionaries. License and source information is included in the package or in the source code.",
   "Scripter auf Ko-fi unterstützen (öffnet den Browser)": "Support scripter on Ko-fi (opens the browser)",
   "Scripter-Projekt": "Scripter project",
   "Seite": "Page",
@@ -418,7 +418,17 @@ globalThis.scripterI18n.loadLanguage("en", {
   "„{title}“ und sein Manuskripttext werden aus dem Projekt entfernt.": "“{title}” and its manuscript text will be removed from the project.",
   "„{title}“ verbinden": "Connect “{title}”",
   "„{title}“ verschieben": "Move “{title}”",
-  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "“{title}” will be removed from the board and timeline."
+  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "“{title}” will be removed from the board and timeline.",
+  "Gedichtsammlung": "Poetry collection",
+  "Textsammlung": "Text collection",
+  "Kapitel verschieben": "Move chapter",
+  "Text farblich markieren": "Highlight text",
+  "Kapitel drucken": "Print chapter",
+  "Das Kapitel konnte nicht gedruckt werden.": "The chapter could not be printed.",
+  "Markierung entfernen": "Remove highlight",
+  "Anwenden": "Apply",
+  "Orange": "Orange",
+  "Violett": "Purple"
 });
 
 globalThis.scripterI18n.loadLanguage("fr", {
@@ -710,7 +720,7 @@ globalThis.scripterI18n.loadLanguage("fr", {
   "Schrift für Manuskript und Buchsatz": "Police du manuscrit et de la mise en page",
   "Schriftgröße in pt": "Taille de police en pt",
   "Science-Fiction": "Science-fiction",
-  "Scripter 1.6 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.6 · Electron, Hunspell, MyThes et plus rapide-murmure. Les données du dictionnaire proviennent des dictionnaires LibreOffice. Les informations sur la licence et la source sont incluses dans le package ou dans le code source.",
+  "Scripter 1.7 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.7 · Electron, Hunspell, MyThes et plus rapide-murmure. Les données du dictionnaire proviennent des dictionnaires LibreOffice. Les informations sur la licence et la source sont incluses dans le package ou dans le code source.",
   "Scripter auf Ko-fi unterstützen (öffnet den Browser)": "Support scripter sur Ko-fi (ouvre le navigateur)",
   "Scripter-Projekt": "Projet de script",
   "Seite": "Page",
@@ -839,7 +849,17 @@ globalThis.scripterI18n.loadLanguage("fr", {
   "„{title}“ und sein Manuskripttext werden aus dem Projekt entfernt.": "« {title} » et son texte manuscrit seront supprimés du projet.",
   "„{title}“ verbinden": "Connecter « {title} »",
   "„{title}“ verschieben": "Déplacer « {title} »",
-  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "« {title} » sera supprimé du tableau et de la chronologie."
+  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "« {title} » sera supprimé du tableau et de la chronologie.",
+  "Gedichtsammlung": "Recueil de poèmes",
+  "Textsammlung": "Recueil de textes",
+  "Kapitel verschieben": "Déplacer le chapitre",
+  "Text farblich markieren": "Surligner le texte",
+  "Kapitel drucken": "Imprimer le chapitre",
+  "Das Kapitel konnte nicht gedruckt werden.": "Impossible d’imprimer le chapitre.",
+  "Markierung entfernen": "Retirer le surlignage",
+  "Anwenden": "Appliquer",
+  "Orange": "Orange",
+  "Violett": "Violet"
 });
 
 globalThis.scripterI18n.loadLanguage("es", {
@@ -1131,7 +1151,7 @@ globalThis.scripterI18n.loadLanguage("es", {
   "Schrift für Manuskript und Buchsatz": "Tipografía del manuscrito y la maquetación",
   "Schriftgröße in pt": "Tamaño de fuente en pt",
   "Science-Fiction": "Ciencia ficción",
-  "Scripter 1.6 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.6 · Electron, Hunspell, MyThes y Fast-Whisper. Los datos del diccionario provienen de los diccionarios de LibreOffice. La licencia y la información fuente están incluidas en el paquete o en el código fuente.",
+  "Scripter 1.7 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.7 · Electron, Hunspell, MyThes y Fast-Whisper. Los datos del diccionario provienen de los diccionarios de LibreOffice. La licencia y la información fuente están incluidas en el paquete o en el código fuente.",
   "Scripter auf Ko-fi unterstützen (öffnet den Browser)": "Compatible con scripter en Ko-fi (abre el navegador)",
   "Scripter-Projekt": "Proyecto de script",
   "Seite": "Página",
@@ -1260,7 +1280,17 @@ globalThis.scripterI18n.loadLanguage("es", {
   "„{title}“ und sein Manuskripttext werden aus dem Projekt entfernt.": "“{title}” y su texto manuscrito se eliminarán del proyecto.",
   "„{title}“ verbinden": "Conectar “{title}”",
   "„{title}“ verschieben": "Mover “{title}”",
-  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "“{title}” se eliminará del tablero y de la línea de tiempo."
+  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "“{title}” se eliminará del tablero y de la línea de tiempo.",
+  "Gedichtsammlung": "Colección de poesía",
+  "Textsammlung": "Colección de textos",
+  "Kapitel verschieben": "Mover capítulo",
+  "Text farblich markieren": "Resaltar texto",
+  "Kapitel drucken": "Imprimir capítulo",
+  "Das Kapitel konnte nicht gedruckt werden.": "No se pudo imprimir el capítulo.",
+  "Markierung entfernen": "Quitar resaltado",
+  "Anwenden": "Aplicar",
+  "Orange": "Naranja",
+  "Violett": "Morado"
 });
 
 globalThis.scripterI18n.loadLanguage("pt", {
@@ -1552,7 +1582,7 @@ globalThis.scripterI18n.loadLanguage("pt", {
   "Schrift für Manuskript und Buchsatz": "Fonte do manuscrito e da diagramação",
   "Schriftgröße in pt": "Tamanho da fonte em pt",
   "Science-Fiction": "Ficção científica",
-  "Scripter 1.6 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.6 · Electron, Hunspell, MyThes e sussurro mais rápido. Os dados do dicionário vêm dos dicionários do LibreOffice. As informações de licença e fonte estão incluídas no pacote ou no código-fonte.",
+  "Scripter 1.7 · Electron, Hunspell, MyThes und faster-whisper. Die Wörterbuchdaten stammen aus den LibreOffice-Wörterbüchern. Lizenz- und Quellenhinweise sind im Paket beziehungsweise im Quellcode enthalten.": "Scripter 1.7 · Electron, Hunspell, MyThes e sussurro mais rápido. Os dados do dicionário vêm dos dicionários do LibreOffice. As informações de licença e fonte estão incluídas no pacote ou no código-fonte.",
   "Scripter auf Ko-fi unterstützen (öffnet den Browser)": "Suporte ao scripter no Ko-fi (abre o navegador)",
   "Scripter-Projekt": "Projeto de script",
   "Seite": "Página",
@@ -1681,5 +1711,15 @@ globalThis.scripterI18n.loadLanguage("pt", {
   "„{title}“ und sein Manuskripttext werden aus dem Projekt entfernt.": "“{title}” e seu texto manuscrito serão removidos do projeto.",
   "„{title}“ verbinden": "Conectar “{title}”",
   "„{title}“ verschieben": "Mover “{title}”",
-  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "“{title}” será removido do quadro e da linha do tempo."
+  "„{title}“ wird von der Pinnwand und der Zeitleiste entfernt.": "“{title}” será removido do quadro e da linha do tempo.",
+  "Gedichtsammlung": "Coletânea de poemas",
+  "Textsammlung": "Coletânea de textos",
+  "Kapitel verschieben": "Mover capítulo",
+  "Text farblich markieren": "Realçar texto",
+  "Kapitel drucken": "Imprimir capítulo",
+  "Das Kapitel konnte nicht gedruckt werden.": "Não foi possível imprimir o capítulo.",
+  "Markierung entfernen": "Remover realce",
+  "Anwenden": "Aplicar",
+  "Orange": "Laranja",
+  "Violett": "Roxo"
 });
