@@ -31,6 +31,15 @@ const exportsList = { pdf: 'PDF · Buchsatz', docx: 'DOCX · Word', doc: 'DOC ·
 const trueWords = /[\p{L}\p{N}]+(?:[’'\-][\p{L}\p{N}]+)*/gu;
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const number = value => Number(value).toLocaleString(document.documentElement.lang);
+const highlightColors = {
+  Gelb: 'rgb(255, 234, 151)',
+  Grün: 'rgb(200, 237, 191)',
+  Blau: 'rgb(192, 228, 255)',
+  Rosé: 'rgb(255, 207, 224)',
+  Orange: 'rgb(255, 216, 177)',
+  Violett: 'rgb(231, 210, 252)'
+};
+const highlightStyles = new Set(Object.values(highlightColors).map(color => 'background-color: ' + color));
 const cleanOptions = {
   ALLOWED_TAGS: ['a','b','blockquote','br','code','del','div','em','font','h1','h2','h3','h4','h5','h6','hr','i','img','li','ol','p','pre','s','span','strike','strong','sub','sup','table','tbody','td','th','thead','tr','u','ul'],
   ALLOW_DATA_ATTR: false,
@@ -40,7 +49,7 @@ DOMPurify.addHook('uponSanitizeAttribute', (_node, event) => {
   if (event.attrName === 'src' && !/^data:image\/(?:png|jpeg|gif|webp|avif|bmp);base64,[a-z0-9+/=]+$/i.test(event.attrValue)) event.keepAttr = false;
   if (event.attrName === 'href' && !/^https?:\/\//i.test(event.attrValue)) event.keepAttr = false;
   if (event.attrName === 'style') {
-    event.attrValue = event.attrValue.split(';').map(value => value.trim()).filter(value => /^(?:text-align:\s*(?:left|right|center|justify)|text-decoration(?:-line)?:\s*(?:underline|line-through)|font-style:\s*italic|font-weight:\s*(?:bold|[1-9]00))$/i.test(value)).join('; ');
+    event.attrValue = event.attrValue.split(';').map(value => value.trim()).filter(value => highlightStyles.has(value) || /^(?:text-align:\s*(?:left|right|center|justify)|text-decoration(?:-line)?:\s*(?:underline|line-through)|font-style:\s*italic|font-weight:\s*(?:bold|[1-9]00))$/i.test(value)).join('; ');
   }
 });
 const sanitize = (html, keepComments = false) => DOMPurify.sanitize(html, keepComments
@@ -125,8 +134,9 @@ function renderProject() {
   $('#book-cover p').textContent = state.author;
 }
 function renderChapters() {
-  $('#chapter-list').innerHTML = state.chapters.map((item, index) => `<div class="chapter-row ${item.id === chapter().id ? 'current' : ''}">
+  $('#chapter-list').innerHTML = state.chapters.map((item, index) => `<div class="chapter-row ${item.id === chapter().id ? 'current' : ''}" data-chapter-id="${esc(item.id)}">
     <button class="choose-chapter" data-id="${esc(item.id)}" ${item.id === chapter().id ? 'aria-current="true"' : ''}><span class="order">${String(index + 1).padStart(2,'0')}</span><span>${esc(item.title || t("Ohne Titel"))}</span></button>
+    <button class="icon-button chapter-grip" type="button" data-icon="grip" title="${esc(t("Kapitel verschieben"))}" aria-label="${esc(t("Kapitel verschieben"))}"></button>
     <button class="icon-button chapter-options" data-id="${esc(item.id)}" data-icon="ellipsis" title="${esc(t("Kapiteloptionen"))}" aria-label="${esc(t("Kapiteloptionen"))}"></button></div>`).join('');
   decorate($('#chapter-list'));
 }
@@ -283,17 +293,20 @@ function newChapter() {
     queueSave();
   }, t("Hinzufügen"));
 }
+function moveChapter(from, to) {
+  if (from === to || from < 0 || to < 0 || to >= state.chapters.length) return;
+  const [item] = state.chapters.splice(from, 1);
+  state.chapters.splice(to, 0, item);
+  $('#chapter-number').textContent = t("Kapitel") + ' ' + String(state.chapters.indexOf(chapter()) + 1).padStart(2, '0');
+  renderChapters();
+  queueSave();
+}
 function chapterOptions(id) {
   const item = state.chapters.find(entry => entry.id === id);
   const index = state.chapters.indexOf(item);
   openModal(item.title || t("Kapitel"), `<div class="actions"><button type="button" class="secondary" id="move-up" ${index === 0 ? 'disabled' : ''}>${esc(t("Nach oben"))}</button><button type="button" class="secondary" id="move-down" ${index === state.chapters.length - 1 ? 'disabled' : ''}>${esc(t("Nach unten"))}</button><button type="button" class="secondary" id="delete-chapter" ${state.chapters.length === 1 ? 'disabled' : ''}>${esc(t("Löschen …"))}</button></div>`);
   const move = offset => {
-    state.chapters.splice(index, 1);
-    state.chapters.splice(index + offset, 0, item);
-    if (item.id === chapter().id) $('#chapter-number').textContent = t("Kapitel") + ' ' + String(index + offset + 1).padStart(2,'0');
-    else $('#chapter-number').textContent = t("Kapitel") + ' ' + String(state.chapters.indexOf(chapter()) + 1).padStart(2,'0');
-    renderChapters();
-    queueSave();
+    moveChapter(index, index + offset);
     modal.close();
   };
   $('#move-up').onclick = () => move(-1);
@@ -489,6 +502,14 @@ function renderLayout() {
 function manuscript(scope = 'book') {
   return { title: state.title, author: state.author, settings: state.settings, chapters: (scope === 'chapter' ? [chapter()] : state.chapters).map(item => ({ title: item.title || t("Ohne Titel"), html: sanitize(item.html) })) };
 }
+let printingChapter = false;
+async function printChapter() {
+  if (!state || printingChapter || modal.open) return;
+  printingChapter = true;
+  try { await window.desk.publish('print-chapter', manuscript('chapter')); }
+  catch (error) { errorToast(error); }
+  finally { printingChapter = false; }
+}
 function publicationDialog() {
   const content = '<div class="export-grid">' + Object.entries(exportsList).filter(([key]) => !mobile || window.desk.exportFormats.includes(key)).map(([key,label]) => `<label><input type="radio" name="format" value="${key}" ${key === 'pdf' ? 'checked' : ''}>${esc(t(label))}</label>`).join('') + '</div>'
     + (mobile ? '' : "<p>" + esc(t("Für das ältere Word-Format DOC ist LibreOffice erforderlich.")) + "</p>")
@@ -580,6 +601,7 @@ $('#help').onclick = () => {
     <p>${esc(t("Android nutzt die Diktierfunktion des Geräts. Die Transkription importierter Audio- und Videodateien sowie der vollständige Drucksatz stehen in der Desktop-App zur Verfügung."))}</p>`);
 };
 $('#export').onclick = publicationDialog;
+$('#print-chapter').onclick = printChapter;
 $('#preview').onclick = () => {
   if (!mobile) return window.desk.publish('preview', manuscript()).catch(errorToast);
   openModal(t("Satzvorschau"), '<div class="mobile-book">' + window.desk.publicationMarkup(manuscript()) + '</div>');
@@ -592,11 +614,83 @@ window.closeScripterPanel = () => {
 };
 $('#focus-mode').onclick = toggleFocus;
 $('#dictate').onclick = dictate;
-$('#chapter-list').addEventListener('click', event => {
+const chapterList = $('#chapter-list');
+chapterList.addEventListener('click', event => {
+  const grip = event.target.closest('.chapter-grip');
+  if (grip && event.detail === 0) return chapterOptions(grip.closest('.chapter-row').dataset.chapterId);
   const button = event.target.closest('button[data-id]');
   if (!button) return;
   if (button.classList.contains('chapter-options')) return chapterOptions(button.dataset.id);
   openChapter(button.dataset.id);
+});
+chapterList.addEventListener('pointerdown', event => {
+  const grip = event.target.closest('.chapter-grip');
+  if (!grip || state.chapters.length < 2 || !event.isPrimary || event.button !== 0) return;
+  const row = grip.closest('.chapter-row');
+  const sidebar = row.closest('.sidebar');
+  const rows = [...chapterList.children];
+  const from = rows.indexOf(row);
+  const project = state;
+  const pointer = event.pointerId;
+  const startX = event.clientX;
+  const startY = event.clientY;
+  let x = startX, y = startY, target, side, frame, dragging = false;
+
+  function updateTarget() {
+    const bounds = sidebar.getBoundingClientRect();
+    const inside = x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+    target?.removeAttribute('data-drop-side');
+    target = inside ? document.elementFromPoint(x, y)?.closest('.chapter-row') : null;
+    if (target && target !== row) {
+      const area = target.getBoundingClientRect();
+      side = y < area.top + area.height / 2 ? 'before' : 'after';
+      target.dataset.dropSide = side;
+    }
+    return inside ? bounds : null;
+  }
+
+  function update() {
+    const bounds = updateTarget();
+    if (bounds && y < bounds.top + 30) sidebar.scrollTop -= 8;
+    if (bounds && y > bounds.bottom - 30) sidebar.scrollTop += 8;
+    frame = requestAnimationFrame(update);
+  }
+
+  function move(event) {
+    if (event.pointerId !== pointer) return;
+    x = event.clientX;
+    y = event.clientY;
+    if (dragging || Math.hypot(x - startX, y - startY) < 6) return;
+    dragging = true;
+    row.classList.add('dragging');
+    update();
+  }
+
+  function finish(event) {
+    if (event.pointerId !== pointer) return;
+    grip.removeEventListener('pointermove', move);
+    grip.removeEventListener('pointerup', finish);
+    grip.removeEventListener('lostpointercapture', finish);
+    cancelAnimationFrame(frame);
+    if (event.type === 'pointerup' && dragging) {
+      x = event.clientX;
+      y = event.clientY;
+      updateTarget();
+    }
+    row.classList.remove('dragging');
+    target?.removeAttribute('data-drop-side');
+    if (event.type !== 'pointerup' || !dragging || !target || target === row ||
+        project !== state || !row.isConnected) return;
+    const destination = rows.indexOf(target);
+    if (destination < 0) return;
+    const to = destination + (side === 'after' ? 1 : 0) - (destination > from ? 1 : 0);
+    moveChapter(from, to);
+  }
+
+  grip.setPointerCapture(pointer);
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', finish);
+  grip.addEventListener('lostpointercapture', finish);
 });
 function openChapter(id) {
   if (!state.chapters.some(item => item.id === id)) return;
@@ -721,6 +815,21 @@ for (const button of $$('[data-command]')) {
   button.onmousedown = event => event.preventDefault();
   button.onclick = () => runEdit(button.dataset.command);
 }
+$('#highlight-text').onmousedown = event => event.preventDefault();
+$('#highlight-text').onclick = () => {
+  if (!state) return;
+  const range = selectionInEditor() || (selection?.chapter === chapter().id && selection.range);
+  if (!range?.toString()) return toast(t("Markiere zuerst eine Textstelle im Manuskript."));
+  const saved = { range: range.cloneRange(), chapter: chapter().id, text: range.toString() };
+  const colors = Object.entries(highlightColors).map(([label, color]) => option(color, t(label))).join('');
+  openModal(t("Text farblich markieren"), field(t("Markierungsfarbe"),
+    `<select name="color" autofocus>${colors}${option('transparent', t("Markierung entfernen"))}</select>`), data => {
+    modal.close();
+    selection = saved;
+    runEdit('hiliteColor', data.get('color'));
+    return false;
+  }, t("Anwenden"));
+};
 $('#block').onchange = event => runEdit('formatBlock', event.target.value);
 function applyInterfaceLanguage(language) {
   translateInterface(language);
@@ -907,6 +1016,11 @@ window.addEventListener('beforeunload', event => {
 });
 document.addEventListener('keydown', async event => {
   if (!state || modal.open) return;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'p') {
+    event.preventDefault();
+    if (!event.repeat) await printChapter();
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
     if (!flush()) return;

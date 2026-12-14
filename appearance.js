@@ -10,6 +10,8 @@ const appearance = (() => {
     history: { label: 'Historischer Roman', icon: 'scroll' },
     adventure: { label: 'Abenteuer', icon: 'compass' },
     drama: { label: 'Drama', icon: 'drama' },
+    poetry: { label: 'Gedichtsammlung', icon: 'feather' },
+    collection: { label: 'Textsammlung', icon: 'archive' },
     other: { label: 'Andere Kategorie', icon: 'sparkles' }
   };
   const colors = {
@@ -20,6 +22,8 @@ const appearance = (() => {
     violet: { label: 'Pflaume', light: ['#634078','#4f2e63','#efe7f7','#f1edf6','#f7f4fa'], dark: ['#d6bdf1','#e9d6fa','#4b3f60','#272231','#30293b'] },
     slate: { label: 'Schiefer', light: ['#405568','#304355','#e6edf2','#eef1f4','#f6f7f8'], dark: ['#bccdde','#d0dce9','#3c4a58','#20252b','#282f36'] }
   };
+  const bundledFonts = ['Courier Prime', 'Inter', 'Atkinson Hyperlegible Next', 'Lexend', 'Nunito', 'Work Sans'];
+  const commentColors = { yellow: 'Gelb', blue: 'Blau', rose: 'Rosé', green: 'Grün', orange: 'Orange', violet: 'Violett' };
   const fonts = {
     Georgia: 'Georgia, Lora, serif',
     Palatino: 'Palatino, "Palatino Linotype", "Book Antiqua", serif',
@@ -27,11 +31,12 @@ const appearance = (() => {
     Garamond: 'Garamond, "EB Garamond", serif',
     Arial: 'Arial, "Liberation Sans", sans-serif',
     Verdana: 'Verdana, "DejaVu Sans", sans-serif',
+    ...Object.fromEntries(bundledFonts.slice(1).map(name => [name, `"${name}", sans-serif`])),
     'Courier Prime': '"Courier Prime", monospace'
   };
   const zoomLevels = [75,85,95,100,110,125,150,175,200];
-  const textSizes = [16,18,20,22,24,28,32,36];
-  const lineHeights = [1.4,1.6,1.8,2,2.2,2.4];
+  const textSizes = Array.from({ length: 30 }, (_, index) => 7 + index);
+  const lineHeights = Array.from({ length: 14 }, (_, index) => (11 + index) / 10);
   const normalizeProjectStyle = input => ({
     category: Object.hasOwn(categories, input?.category) ? input.category : 'general',
     accent: Object.hasOwn(colors, input?.accent) ? input.accent : 'forest'
@@ -45,6 +50,6 @@ const appearance = (() => {
     reduceMotion: input?.reduceMotion === true
   });
   const fontStack = name => Object.hasOwn(fonts, name) ? fonts[name] : fonts.Georgia;
-  return { categories, colors, fonts, zoomLevels, textSizes, lineHeights, normalizeProjectStyle, normalizeAccess, fontStack };
+  return { categories, colors, fonts, bundledFonts, commentColors, zoomLevels, textSizes, lineHeights, normalizeProjectStyle, normalizeAccess, fontStack };
 })();
 if (typeof module !== 'undefined') module.exports = appearance;

@@ -368,6 +368,12 @@ public final class MainActivity extends Activity {
         printView.getSettings().setBlockNetworkLoads(true);
         printView.getSettings().setAllowFileAccess(false);
         printView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                String path = request.getUrl().getPath();
+                return path != null && path.startsWith("/fonts/") ? resource(request) : missing();
+            }
+
             private boolean started;
             @Override public void onPageFinished(WebView view, String url) {
                 if (started) return;

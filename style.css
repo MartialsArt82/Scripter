@@ -310,7 +310,7 @@ body.focus .editor-view{grid-template-columns:minmax(0,1fr)}
 [data-theme=dark] [data-comment-color=yellow]{--comment-mark:#584519;--comment-edge:#e9c65e}
 [data-theme=dark] [data-comment-color=blue]{--comment-mark:#1b4457;--comment-edge:#87c5e0}
 [data-theme=dark] [data-comment-color=rose]{--comment-mark:#57293b;--comment-edge:#ed9db6}
-#manuscript [data-comment-color]{background:var(--comment-mark);box-shadow:inset 0 -2px var(--comment-edge);cursor:pointer}
+#manuscript [data-comment-color]{background:var(--comment-mark);color:var(--text);box-shadow:inset 0 -2px var(--comment-edge);cursor:pointer}
 .comment-filter{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
 #comment-list{display:grid;gap:10px;margin-top:8px}
 .comment-thread{border-inline-start:3px solid var(--comment-edge);padding:8px;background:var(--bg);border-radius:8px 8px 8px 0;min-width:0}
@@ -321,3 +321,17 @@ body.focus .editor-view{grid-template-columns:minmax(0,1fr)}
 .comment-message,.comment-reply,.comment-source{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 .comment-reply{border-inline-start:1px solid var(--line);padding-inline-start:8px}
 .comment-actions{display:flex;flex-wrap:wrap;gap:6px 12px}
+
+[data-comment-color=green]{--comment-mark:#ceebc9;--comment-edge:#338045}
+[data-comment-color=orange]{--comment-mark:#ffdec3;--comment-edge:#a35020}
+[data-comment-color=violet]{--comment-mark:#e9daf7;--comment-edge:#784da1}
+[data-theme=dark] [data-comment-color=green]{--comment-mark:#294d30;--comment-edge:#9ada96}
+[data-theme=dark] [data-comment-color=orange]{--comment-mark:#5e361f;--comment-edge:#ffb581}
+[data-theme=dark] [data-comment-color=violet]{--comment-mark:#483361;--comment-edge:#d6b0f8}
+#manuscript [style*="background-color:"]{color:#20211c}
+.chapter-row .chapter-grip{touch-action:none;cursor:grab;user-select:none;flex:none}
+.chapter-row.dragging{opacity:.55}
+.chapter-row.dragging .chapter-grip{cursor:grabbing}
+.chapter-row[data-drop-side=before]{box-shadow:0 -3px var(--green)}
+.chapter-row[data-drop-side=after]{box-shadow:0 3px var(--green)}
+.mobile-app .chapter-row .chapter-grip{min-width:40px;min-height:40px}

@@ -40,7 +40,7 @@ function fontPreview(selected) {
   const chosen = Object.hasOwn(appearance.fonts, selected) ? selected : 'Georgia';
   const canvas = document.createElement('canvas').getContext('2d');
   function installed(font) {
-    if (font === 'Courier Prime' || !canvas) return true;
+    if (appearance.bundledFonts.includes(font) || !canvas) return true;
     const sample = 'München 0123456789 Widerhall WWWi';
     return ['serif','monospace'].some(fallback => {
       canvas.font = '72px ' + fallback;
@@ -67,7 +67,7 @@ function accessibilityFields(access) {
   const checkbox = (name, label) => `<label class="access-option"><input type="checkbox" name="${name}" ${access[name] ? 'checked' : ''}>${label}</label>`;
   return ("<h3>" + esc(t("Barrierefreiheit")) + "</h3>") +
     field(t("Textgröße beim Schreiben"), `<select name="textSize">${options(appearance.textSizes, item => item + ' px', access.textSize)}</select>`) +
-    field(t("Zeilenabstand beim Schreiben"), `<select name="lineHeight">${options(appearance.lineHeights, item => number(item), access.lineHeight)}</select>`) +
+    field(t("Zeilenabstand beim Schreiben"), `<select name="lineHeight">${options(appearance.lineHeights, item => item.toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1 }), access.lineHeight)}</select>`) +
     checkbox('highContrast', t("Hohen Kontrast verwenden")) + checkbox('strongFocus', t("Tastaturfokus stärker markieren")) +
     checkbox('reduceMotion', t("Bewegung reduzieren"));
 }
