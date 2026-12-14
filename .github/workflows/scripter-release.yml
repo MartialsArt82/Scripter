@@ -1,11 +1,11 @@
 name: Scripter-Release
 on:
   push:
-    branches: [codex/scripter-release-1.7]
+    branches: [codex/scripter-print-fix]
   workflow_dispatch:
 
 concurrency:
-  group: scripter-release-1-7
+  group: scripter-release-1-7-1
   cancel-in-progress: false
 
 jobs:
@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: '24'
       - name: Debian- und RPM-Werkzeuge installieren
-        run: sudo apt-get update -qq && sudo apt-get install -y dpkg-dev rpm desktop-file-utils
+        run: sudo apt-get update -qq && sudo apt-get install -y dpkg-dev rpm desktop-file-utils libgtk-3-dev libpoppler-glib-dev
       - name: Android SDK vorbereiten
         run: bash tools/install-android-sdk.sh "$RUNNER_TEMP/scripter-android"
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
