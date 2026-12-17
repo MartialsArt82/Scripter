@@ -1,0 +1,6 @@
+-c constraints.txt
+fastapi==0.168.2
+uvicorn==0.58.0
+argon2-cffi==25.1.0
+nh3==0.3.8
+email-validator==2.4.0

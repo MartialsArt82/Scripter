@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!constraints.txt
+!scripter_server/
+!scripter_server/**
+**/__pycache__/

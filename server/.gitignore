@@ -1,0 +1,10 @@
+/.env
+/.venv/
+/secrets/
+/state/
+/backups/
+/data/
+.pytest_cache/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm

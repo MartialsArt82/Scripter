@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scripter · Konto</title>
+  <link rel="stylesheet" href="/account.css">
+  <script defer src="/account.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Scripter</h1>
+    <p id="status" role="status" aria-live="polite"></p>
+    <form id="invite" hidden>
+      <h2>Einladung</h2>
+      <label>Einladungslink oder Code <input id="code" maxlength="400" required autocomplete="off"></label>
+      <label>E-Mail <input id="email" type="email" required autocomplete="email"></label>
+      <label>Anzeigename für neue Konten <input id="name" maxlength="180" autocomplete="nickname"></label>
+      <label>Passwort <input id="password" type="password" required maxlength="256"></label>
+      <button value="login">Anmelden und annehmen</button>
+      <button value="register" formnovalidate>Registrieren</button>
+    </form>
+    <form id="verify" hidden>
+      <h2>E-Mail bestätigen</h2>
+      <button>E-Mail-Adresse bestätigen</button>
+    </form>
+    <form id="reset" hidden>
+      <h2>Passwort zurücksetzen</h2>
+      <label>Neues Passwort <input id="new-password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></label>
+      <button>Passwort speichern</button>
+    </form>
+    <form id="recover" hidden>
+      <h2>Kontozugang</h2>
+      <label>E-Mail <input id="recovery-email" type="email" required autocomplete="email"></label>
+      <button value="reset">Passwort zurücksetzen</button>
+      <button value="verify">Bestätigung erneut senden</button>
+    </form>
+  </main>
+</body>
+</html>
