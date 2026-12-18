@@ -16,10 +16,10 @@ fetch() {
   echo "$checksum  $runtime/$filename" | shasum -a 256 --check
 }
 
-electron=https://github.com/electron/electron/releases/download/v40.10.6
+electron=https://github.com/electron/electron/releases/download/v45.8.2
 pandoc=https://github.com/jgm/pandoc/releases/download/3.14
-fetch darwin-arm64.zip 24e3b1a13ff7243f6b9036ebb743b6f62b19e4a925242d27eaa2be90de90a691 "$electron/electron-v40.10.6-darwin-arm64.zip"
-fetch darwin-x64.zip f5f0ea7d8392645241c584646ffa94ccf0646919ba254cafbb747690acc32ad5 "$electron/electron-v40.10.6-darwin-x64.zip"
+fetch darwin-arm64.zip 4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e "$electron/electron-v45.8.2-darwin-arm64.zip"
+fetch darwin-x64.zip 5f24b6b10fdc4c40ca1ff4927cc4f7f29a3743f63230a4970d10c282f5b8ab2f "$electron/electron-v45.8.2-darwin-x64.zip"
 fetch darwin-arm64-pandoc.zip 58d6593884fec9d4424b641b92503c316d9c36decb2891ff8d73ae74dd3b6304 "$pandoc/pandoc-3.14-arm64-macOS.zip"
 fetch darwin-x64-pandoc.zip 891708579061e7b1c1a6ce0df30ebb3cb2b6d0ca045ed3c8554ab830c1e0c270 "$pandoc/pandoc-3.14-x86_64-macOS.zip"
 fetch pandoc-COPYING.md 3ebfbf9235b049d384cdba5a66a1a3434bb544391e720b76faa8e1b3ee61a4e5 https://raw.githubusercontent.com/jgm/pandoc/3.14/COPYING.md

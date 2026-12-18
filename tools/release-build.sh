@@ -19,10 +19,10 @@ fetch() {
   echo "$checksum  $destination" | sha256sum --check
 }
 
-electron=https://github.com/electron/electron/releases/download/v40.10.6
+electron=https://github.com/electron/electron/releases/download/v45.8.2
 pandoc=https://github.com/jgm/pandoc/releases/download/3.14
-fetch linux-x64.zip da36f45ca25374ada825997c0bbdeb6a2cea31de4d9326d348529f137d3c3069 "$electron/electron-v40.10.6-linux-x64.zip"
-fetch win32-x64.zip 072480360a5d5e3ec0d4173b1f9d7d0bca435098567d7e6bb5829638072febfd "$electron/electron-v40.10.6-win32-x64.zip"
+fetch linux-x64.zip fac4e412c83c71d4fe78c098aba46486db84e76e7511bce28dfe914ee2c737a3 "$electron/electron-v45.8.2-linux-x64.zip"
+fetch win32-x64.zip 995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3 "$electron/electron-v45.8.2-win32-x64.zip"
 fetch linux-x64-pandoc.tar.gz c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8 "$pandoc/pandoc-3.14-linux-amd64.tar.gz"
 fetch win32-x64-pandoc.zip 0144b96e8c7b023fd382ec5ef5bdc475e873f1019d6fa72502492df2c9a94a3b "$pandoc/pandoc-3.14-windows-x86_64.zip"
 fetch pandoc-COPYING.md 3ebfbf9235b049d384cdba5a66a1a3434bb544391e720b76faa8e1b3ee61a4e5 https://raw.githubusercontent.com/jgm/pandoc/3.14/COPYING.md

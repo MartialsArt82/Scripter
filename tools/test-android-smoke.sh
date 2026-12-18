@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+scratch=$(mktemp -d)
+port=5580
+serial="emulator-$port"
+avd=scripter-phase3
+apk="$scratch/scripter.apk"
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is required}}"
+export ANDROID_HOME="$sdk"
+export ANDROID_AVD_HOME="$scratch/avd"
+system_image='system-images;android-35;google_apis;x86_64'
+emu_pid=
+cleanup() {
+  if [[ -n "$emu_pid" ]]; then
+    adb -s "$serial" emu kill >/dev/null 2>&1 || kill "$emu_pid" 2>/dev/null || true
+    wait "$emu_pid" 2>/dev/null || true
+  fi
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+mkdir -p "$ANDROID_AVD_HOME"
+
+sdkmanager 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "$system_image"
+bash tools/android-build.sh "$apk"
+keytool -genkeypair -noprompt -keystore "$scratch/test.p12" -storetype PKCS12   -storepass fixture-only -keypass fixture-only -alias android-test -keyalg RSA -keysize 2048   -validity 2 -dname 'CN=Scripter emulator fixture'
+"$sdk/build-tools/35.0.0/apksigner" sign --ks "$scratch/test.p12" --ks-pass pass:fixture-only "$apk"
+
+[[ -c /dev/kvm ]]
+if [[ ! -w /dev/kvm ]]; then sudo chgrp "$(id -gn)" /dev/kvm && sudo chmod g+rw /dev/kvm; fi
+printf 'no\n' | avdmanager create avd -n "$avd" -k "$system_image" -d pixel_6
+"$sdk/emulator/emulator" -avd "$avd" -port "$port" -no-window -no-snapshot   -no-audio -no-boot-anim -gpu swiftshader_indirect > "$scratch/boot.log" 2>&1 &
+emu_pid=$!
+if ! timeout 240 bash -c '
+  until [[ $(adb -s "$1" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r") == 1 ]]; do sleep 2; done
+' wait "$serial"; then
+  tail -80 "$scratch/boot.log"
+  exit 1
+fi
+
+adb -s "$serial" shell input keyevent 82
+adb -s "$serial" shell wm size 420x860
+adb -s "$serial" shell wm density 160
+adb -s "$serial" install "$apk"
+adb -s "$serial" shell am start -W -n de.scripter.mobile/.MainActivity
+
+find_widget() {
+  local text=$1
+  for attempt in $(seq 1 12); do
+    adb -s "$serial" shell uiautomator dump /sdcard/scripter-test.xml >/dev/null 2>&1 || continue
+    adb -s "$serial" exec-out cat /sdcard/scripter-test.xml > "$scratch/screen.xml"
+    if python3 - "$scratch/screen.xml" "$text" <<'PY'
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+try:
+    elements = list(ET.parse(sys.argv[1]).iter("node"))
+except ET.ParseError:
+    raise SystemExit(1)
+target = sys.argv[2]
+for item in elements:
+    if any(target in (item.get(attr) or "") for attr in ("text", "content-desc")):
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", item.get("bounds", "")))
+        if x1 < x2 and y1 < y2:
+            print((x1 + x2) // 2, (y1 + y2) // 2)
+            break
+else:
+    raise SystemExit(1)
+PY
+    then return 0; fi
+    sleep 1
+  done
+  echo "Android widget unavailable: $text" >&2
+  return 1
+}
+
+tap_widget() {
+  local position
+  position=$(find_widget "$1")
+  read -r x y <<< "$position"
+  adb -s "$serial" shell input tap "$x" "$y"
+}
+
+tap_widget 'Navigation öffnen'
+tap_widget 'Mein Roman'
+tap_widget 'Online-Projekte'
+find_widget 'Anmelden' >/dev/null
+tap_widget 'Zur lokalen Schreibwerkstatt'
+find_widget 'Navigation öffnen' >/dev/null
+echo 'Android emulator opened the online account screen through the native bridge and returned to the local project.'

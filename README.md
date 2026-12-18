@@ -10,7 +10,7 @@ Scripter is a local writing app for Windows, macOS, Linux and Android. [Releases
 
 ## Starten aus dem Quellcode
 
-Voraussetzungen sind Node.js 22 oder neuer und npm. Der Chromium-Download wird bei `npm ci` von Electron vorgenommen.
+Voraussetzungen sind Node.js 22.12 oder neuer und npm. Der Chromium-Download wird bei `npm ci` von Electron vorgenommen.
 
 ```sh
 npm ci
@@ -43,7 +43,7 @@ npm run pack -- /absoluter/build-ordner
 python3 tools/package.py linux-x64 /absoluter/build-ordner /absoluter/runtime-ordner /absoluter/ausgabeordner
 ```
 
-Benötigt werden im Runtime-Ordner die Plattformarchive `<ziel>.zip` für Electron 40.10.6 und `<ziel>-pandoc.zip` beziehungsweise `linux-x64-pandoc.tar.gz` für Pandoc 3.14, außerdem `pandoc-COPYING.md`. Für macOS werden `codesign` und `ditto` auf einem Mac verwendet. Weitere Ziele sind `win32-x64`, `darwin-arm64` und `darwin-x64`.
+Benötigt werden im Runtime-Ordner die Plattformarchive `<ziel>.zip` für Electron 45.8.2 und `<ziel>-pandoc.zip` beziehungsweise `linux-x64-pandoc.tar.gz` für Pandoc 3.14, außerdem `pandoc-COPYING.md`. Für macOS werden `codesign` und `ditto` auf einem Mac verwendet. Weitere Ziele sind `win32-x64`, `darwin-arm64` und `darwin-x64`.
 
 ## GitHub-Release
 
