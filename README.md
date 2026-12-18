@@ -10,7 +10,7 @@ Scripter is a local writing app for Windows, macOS, Linux and Android. [Releases
 
 ## Starten aus dem Quellcode
 
-Voraussetzungen sind Node.js 22.12 oder neuer und npm. Der Chromium-Download wird bei `npm ci` von Electron vorgenommen.
+Voraussetzungen sind Node.js 22.12 oder neuer und npm. Electron lädt seine Laufzeit beim ersten Start bei Bedarf nach.
 
 ```sh
 npm ci

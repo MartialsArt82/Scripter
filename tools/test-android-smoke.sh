@@ -51,15 +51,19 @@ fi
 adb -s "$serial" shell input keyevent 82
 adb -s "$serial" shell wm size 420x860
 adb -s "$serial" shell wm density 160
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb -s "$serial" shell settings put global "$scale" 0
+done
 adb -s "$serial" install "$apk"
 adb -s "$serial" shell am start -W -n de.scripter.mobile/.MainActivity
+adb -s "$serial" shell am force-stop com.google.android.apps.nexuslauncher
 
 find_widget() {
-  local text=$1
+  local text=$1 position label x y
   for attempt in $(seq 1 12); do
     adb -s "$serial" shell uiautomator dump /sdcard/scripter-test.xml >/dev/null 2>&1 || continue
     adb -s "$serial" exec-out cat /sdcard/scripter-test.xml > "$scratch/screen.xml"
-    if python3 - "$scratch/screen.xml" "$text" <<'PY'
+    if position=$(python3 - "$scratch/screen.xml" "$text" <<'PY'
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -69,6 +73,12 @@ try:
 except ET.ParseError:
     raise SystemExit(1)
 target = sys.argv[2]
+if any(item.get("text") == "Pixel Launcher isn't responding" for item in elements):
+    for item in elements:
+        if item.get("resource-id") == "android:id/aerr_close":
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", item.get("bounds", "")))
+            print("launcher", (x1 + x2) // 2, (y1 + y2) // 2)
+            raise SystemExit(0)
 for item in elements:
     if any(target in (item.get(attr) or "") for attr in ("text", "content-desc")):
         x1, y1, x2, y2 = map(int, re.findall(r"\d+", item.get("bounds", "")))
@@ -78,7 +88,14 @@ for item in elements:
 else:
     raise SystemExit(1)
 PY
-    then return 0; fi
+    ); then
+      if [[ $position != launcher\ * ]]; then
+        printf '%s\n' "$position"
+        return 0
+      fi
+      read -r label x y <<< "$position"
+      adb -s "$serial" shell input tap "$x" "$y"
+    fi
     sleep 1
   done
   echo "Android widget unavailable: $text" >&2
