@@ -168,6 +168,8 @@
 
   window.desk = {
     mobile: true,
+    online: (operation, args = {}) => request('online', { operation, args }),
+    openOnlineWebLink: url => request('openUrl', { url }),
     exportFormats: Object.keys(formatTypes),
     get: async () => {
       const prefs = preferences();

@@ -21,6 +21,19 @@ Die Synonymdatenbank ist im Quellcodearchiv enthalten. Sie lässt sich mit `pyth
 
 Unter Linux benötigt der Kapiteldruck aus dem Quellcode das GTK- und Poppler-Hilfsprogramm. Mit den Entwicklungspaketen für GTK 3 und Poppler GLib lässt es sich über `bash tools/build-linux-print.sh build/scripter-print` bauen. Die Linux-Pakete enthalten es bereits.
 
+## Optionale Online-Projekte · Phase 2
+
+Über **Projektmenü → Online-Projekte** öffnest du die gemeinsame Schreibansicht. Die Serveradresse ist auf `https://scripter.pwserver.ipv64.de` vorbelegt und lässt sich vor der Anmeldung auf eine andere Scripter-Installation mit gültigem HTTPS-Zertifikat ändern.
+
+- **Konto:** Registriere dich mit einer Einladung, falls der Server eine verlangt. Öffne den Link aus der E-Mail im Browser oder füge ihn unter **E-Mail bestätigen** ein, um das Passwort festzulegen. Eine Projekteinladung fügst du nach der Anmeldung unter **Einladung annehmen** ein.
+- **Projekte:** Lege ein Online-Projekt an oder lade eine bestehende SCRPT-Datei hoch. Der Upload erzeugt eine getrennte Online-Kopie. Eine heruntergeladene SCRPT-Datei lässt sich über **Projekt öffnen** wieder lokal bearbeiten.
+- **Zusammenarbeit:** Eigentümer verwalten Mitglieder, Rollen, Einladungen und Kapitelrechte. Der Online-Editor zeigt Kapitel, Kommentare und Versionen gemäß den Serverrechten. Storyboard und Materialien haben eigene Online-Bereiche.
+- **Offline:** Bereits geladene Kapitel bleiben auf dem Gerät verfügbar. Der Editor speichert Änderungen zuerst als lokalen Entwurf und synchronisiert zwischen Bearbeitungsschritten automatisch. **Synchronisieren** oder **Strg+S** beziehungsweise **⌘S** stößt den Abgleich sofort an. Unter **Entwürfe und Konflikte** kannst du lokale und aktuelle Serverfassungen vergleichen und eine Änderung bewusst neu vorbereiten.
+
+Die lokale Schreibwerkstatt bleibt der Einstieg für Diktat, Wörterbuch, ausführlichen Buchsatz und die bisherigen Exportformate. Der Online-Bereich nutzt einen separaten Kapitel-Editor mit SCRPT-Austausch. Online-Cache und Entwürfe liegen im privaten App-Profil des Geräts. Geänderte Rechte gelten bei neuen Serveranfragen. Bereits heruntergeladene Fassungen können Geräte offline behalten.
+
+Die Backend-Tests stehen in [server/README.md](server/README.md). Die Client-Tests für Entwürfe, Revisionen, Einladungen und den Electron-Sitzungsspeicher laufen mit `node --test tools/test-online.cjs`.
+
 ## Portable Pakete erstellen
 
 `tools/pack.cjs` sammelt die App-Dateien und die installierten JavaScript-Laufzeitabhängigkeiten in einem Electron-ASAR. Browser- und Pandoc-Archive stammen aus den offiziellen Veröffentlichungen. Das Python-Skript entpackt die Plattformarchive, ergänzt die App und signiert die macOS-Variante auf macOS ad hoc. Entpackte Arbeitsdateien bleiben im Build-Ordner.

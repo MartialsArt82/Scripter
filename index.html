@@ -4,9 +4,10 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: romanasset:; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; connect-src 'none'; media-src blob:">
 <title>Scripter</title>
-<link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="mobile.css">
+<link rel="stylesheet" href="fonts/fonts.css"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="mobile.css"><link rel="stylesheet" href="online.css">
 <script defer src="i18n.js"></script><script defer src="i18n-messages.js"></script><script defer src="i18n-ui.js"></script>
 <script defer src="node_modules/dompurify/dist/purify.min.js"></script><script defer src="appearance.js"></script><script defer src="appearance-ui.js"></script><script defer src="comments.js"></script><script defer src="app.js"></script><script defer src="speech-ui.js"></script><script defer src="storyboard.js"></script>
+<script defer src="online-i18n.js"></script><script defer src="online-sync.js"></script><script defer src="online-ui.js"></script>
 </head>
 <body>
 <aside id="app-sidebar" class="sidebar" aria-label="Projektnavigation">
@@ -15,6 +16,7 @@
     <div id="project-options" class="popover" hidden>
       <button data-project="new"><span data-icon="file-plus"></span> Neues Projekt</button><button data-project="open"><span data-icon="folder-open"></span> Projekt öffnen</button><button data-project="meta"><span data-icon="pencil"></span> Projektangaben</button><button data-project="save-as"><span data-icon="archive"></span> Als .scrpt speichern …</button><button data-project="backup"><span data-icon="archive"></span> Projekt sichern</button>
       <div class="project-menu-divider"></div>
+      <button id="online-workspace" type="button"><span data-icon="globe"></span><span data-online-label>Online-Projekte</span></button>
       <button data-project="new-cloud"><span data-icon="file-plus"></span> Neues Cloud-Projekt</button>
       <button data-project="open-cloud"><span data-icon="folder-open"></span> Cloud-Projekt öffnen</button>
       <button data-project="copy-cloud"><span data-icon="archive"></span> Kopie in Cloud-Ordner</button>
@@ -168,6 +170,11 @@
 <div id="mobile-scrim" hidden></div>
 <div id="drop-overlay" hidden><div><span data-icon="upload-cloud"></span><strong>Material hier ablegen</strong></div></div>
 <dialog id="modal"><form id="modal-form"><div class="modal-top"><h2 id="modal-title"></h2><button type="button" id="close-modal" class="icon-button" aria-label="Schließen" data-icon="x"></button></div><div id="modal-content"></div><div class="modal-actions"><button type="button" id="cancel-modal" class="secondary">Schließen</button><button type="submit" id="confirm-modal" class="primary">Speichern</button></div></form></dialog>
+<dialog id="online-dialog" aria-labelledby="online-title">
+  <header class="online-heading"><h2 id="online-title">Online-Projekte</h2><button id="close-online" class="secondary" type="button">Zur lokalen Schreibwerkstatt</button></header>
+  <div id="online-status" role="status" aria-live="polite"></div>
+  <div id="online-content"></div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>

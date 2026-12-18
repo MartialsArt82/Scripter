@@ -1007,11 +1007,16 @@ $('#layout-settings').onchange = event => {
 function exteriorDrop(event) {
   return [...(event.dataTransfer?.types || [])].some(type => type === 'Files' || type === 'text/uri-list');
 }
+const onlineWorkspaceOpen = () => $('#online-dialog').open;
 document.addEventListener('dragenter', event => {
-  if (exteriorDrop(event)) { event.preventDefault(); dragDepth++; $('#drop-overlay').hidden = false; }
+  if (!exteriorDrop(event)) return;
+  event.preventDefault();
+  if (onlineWorkspaceOpen()) return;
+  dragDepth++;
+  $('#drop-overlay').hidden = false;
 });
 document.addEventListener('dragover', event => {
-  if (exteriorDrop(event)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }
+  if (exteriorDrop(event)) { event.preventDefault(); event.dataTransfer.dropEffect = onlineWorkspaceOpen() ? 'none' : 'copy'; }
 });
 document.addEventListener('dragleave', event => {
   if (exteriorDrop(event)) { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('#drop-overlay').hidden = true; }
@@ -1021,6 +1026,7 @@ document.addEventListener('drop', event => {
   event.preventDefault();
   dragDepth = 0;
   $('#drop-overlay').hidden = true;
+  if (onlineWorkspaceOpen()) return;
   const files = [...event.dataTransfer.files].map(window.desk.path).filter(Boolean);
   const urls = event.dataTransfer.getData('text/uri-list').split(/\r?\n/).map(value => value.trim()).filter(value => /^https?:\/\//i.test(value));
   if (!projectDialogBusy) importFiles(files, urls);
@@ -1030,7 +1036,7 @@ window.addEventListener('beforeunload', event => {
   if (!flush()) { event.preventDefault(); event.returnValue = false; }
 });
 document.addEventListener('keydown', async event => {
-  if (!state || modal.open) return;
+  if (!state || modal.open || onlineWorkspaceOpen() || event.defaultPrevented) return;
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'p') {
     event.preventDefault();
     if (!event.repeat) await printChapter();

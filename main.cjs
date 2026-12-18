@@ -1,10 +1,11 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, session, shell, safeStorage } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { makeOnlineBridge } = require('./online-desktop.cjs');
 const { randomUUID } = require('node:crypto');
 const { applySpeechRules, voiceHints } = require('./speech.cjs');
 const { normalizeAccess } = require('./appearance.js');
@@ -582,6 +583,8 @@ app.whenReady().then(async () => {
     if (event.sender !== main.webContents || event.senderFrame?.parent) throw new Error(t("Ungültiger Aufruf."));
     return action(...args);
   });
+  handle('online', makeOnlineBridge({ directory: app.getPath('userData'), safeStorage, dialog, window: () => main }));
+  handle('online-web-link', url => shell.openExternal(webAddress(url)));
   handle('get', () => state);
   handle('unavailable-project', () => unavailableProject);
   handle('identity', () => ({ name: productName, version, window: describeWindow(main) }));

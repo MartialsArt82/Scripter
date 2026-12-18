@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 contextBridge.exposeInMainWorld('desk', {
+  online: (operation, args) => call('online', operation, args),
+  openOnlineWebLink: url => call('online-web-link', url),
   get: () => call('get'), identity: () => call('identity'), save: project => call('save', project), flush: project => ipcRenderer.sendSync('flush', project),
   newProject: (cloud, details, discard) => call('new', cloud, details, discard),
   openProject: (cloud, details, discard) => call('open', cloud, details, discard),

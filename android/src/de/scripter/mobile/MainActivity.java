@@ -43,6 +43,8 @@ public final class MainActivity extends Activity {
     private static final String HOST = "scripter.app";
     private static final String ORIGIN = "https://" + HOST;
     private final ExecutorService documents = Executors.newSingleThreadExecutor();
+    private final ExecutorService onlineWork = Executors.newSingleThreadExecutor();
+    private OnlineClient online;
     private WebView web;
     private WebView printView;
     private FrameLayout page;
@@ -55,6 +57,7 @@ public final class MainActivity extends Activity {
         final int id;
         final String operation;
         final JSONObject data;
+        File staged;
 
         Request(int id, String operation, JSONObject data) {
             this.id = id;
@@ -66,6 +69,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         files = new ProjectFiles(this);
+        online = new OnlineClient(this);
         page = new FrameLayout(this);
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
@@ -79,6 +83,7 @@ public final class MainActivity extends Activity {
         page.setBackgroundColor(0xff26362b);
         web = new WebView(this);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setAllowContentAccess(false);
         web.getSettings().setBlockNetworkLoads(true);
@@ -127,13 +132,16 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        web.evaluateJavascript("window.closeScripterPanel?.() === true", handled -> {
+        web.evaluateJavascript("window.closeScripterOnline?.() === true || window.closeScripterPanel?.() === true", handled -> {
             if (!"true".equals(handled)) super.onBackPressed();
         });
     }
 
     @Override protected void onDestroy() {
         documents.shutdown();
+        onlineWork.execute(online::close);
+        onlineWork.shutdown();
+        if (pending != null && pending.staged != null) pending.staged.delete();
         if (printView != null) printView.destroy();
         web.removeJavascriptInterface("ScripterAndroid");
         web.destroy();
@@ -198,10 +206,52 @@ public final class MainActivity extends Activity {
 
         @JavascriptInterface public void request(int id, String operation, String raw) {
             runOnUiThread(() -> {
-                try { begin(new Request(id, operation, new JSONObject(raw))); }
+                try {
+                    if ("online".equals(operation)) {
+                        JSONObject message = new JSONObject(raw);
+                        runOnline(id, message.getString("operation"), message.getJSONObject("args"));
+                    } else begin(new Request(id, operation, new JSONObject(raw)));
+                }
                 catch (Exception error) { reply(id, failure("Keine passende Android-App oder Funktion verfügbar.")); }
             });
         }
+    }
+
+    private void runOnline(int id, String operation, JSONObject args) throws Exception {
+        if ("upload".equals(operation)) {
+            begin(new Request(id, "onlineUpload", args));
+            return;
+        }
+        onlineWork.execute(() -> {
+            try {
+                if (!"download".equals(operation)) {
+                    reply(id, success(online.action(operation, args)));
+                    return;
+                }
+                OnlineClient.Download download = online.download(args);
+                if (download.file == null) {
+                    reply(id, success(download.response));
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (isDestroyed()) { download.file.delete(); return; }
+                    try {
+                        Request request = new Request(id, "onlineSave", new JSONObject().put("filename", download.name));
+                        request.staged = download.file;
+                        begin(request);
+                    } catch (Exception failure) {
+                        download.file.delete();
+                        reply(id, failure("online_unavailable"));
+                    }
+                });
+            } catch (Exception error) { reply(id, failure(onlineError(error))); }
+        });
+    }
+
+    private static String onlineError(Exception error) {
+        String code = error.getMessage();
+        return "invalid_origin".equals(code) || "sign_out_first".equals(code) || "file_limit".equals(code)
+            ? code : "online_unavailable";
     }
 
     private synchronized JSONArray dictionary(String word, String locale) throws Exception {
@@ -231,6 +281,14 @@ public final class MainActivity extends Activity {
     private void begin(Request request) throws Exception {
         Intent intent;
         switch (request.operation) {
+            case "onlineUpload":
+                intent = document(Intent.ACTION_OPEN_DOCUMENT, "*/*");
+                break;
+            case "onlineSave":
+                if (request.staged == null) throw new IOException();
+                intent = document(Intent.ACTION_CREATE_DOCUMENT, "application/octet-stream")
+                    .putExtra(Intent.EXTRA_TITLE, request.data.getString("filename"));
+                break;
             case "pick":
                 intent = document(Intent.ACTION_OPEN_DOCUMENT, "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 break;
@@ -285,16 +343,36 @@ public final class MainActivity extends Activity {
         Request request = pending;
         if (code != 1 || request == null) return;
         pending = null;
-        if (status != RESULT_OK || data == null) { reply(request.id, success(JSONObject.NULL)); return; }
-        documents.execute(() -> {
+        if (status != RESULT_OK || data == null) {
+            if (request.staged != null) request.staged.delete();
+            reply(request.id, success(JSONObject.NULL));
+            return;
+        }
+        boolean onlineTransfer = request.operation.startsWith("online");
+        (onlineTransfer ? onlineWork : documents).execute(() -> {
             try { reply(request.id, success(finish(request, data))); }
-            catch (Exception error) { reply(request.id, failure("Die Datei konnte nicht gelesen oder gespeichert werden.")); }
+            catch (Exception error) {
+                reply(request.id, failure(onlineTransfer ? onlineError(error) : "Die Datei konnte nicht gelesen oder gespeichert werden."));
+            }
         });
     }
 
     private Object finish(Request request, Intent data) throws Exception {
         Uri uri = data.getData();
         switch (request.operation) {
+            case "onlineUpload":
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    return online.upload(request.data, in, displayName(uri));
+                }
+            case "onlineSave":
+                try (InputStream in = new FileInputStream(request.staged);
+                        OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    ProjectFiles.copy(in, out, request.staged.length());
+                    return new JSONObject().put("status", 200).put("data", JSONObject.NULL);
+                } catch (Exception error) {
+                    try { DocumentsContract.deleteDocument(getContentResolver(), uri); } catch (Exception ignored) {}
+                    throw error;
+                } finally { request.staged.delete(); }
             case "voice":
                 ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
                 return results == null || results.isEmpty() ? "" : results.get(0);
