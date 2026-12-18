@@ -11,9 +11,12 @@ apk="$scratch/scripter.apk"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK is required}}"
 export ANDROID_HOME="$sdk"
 export ANDROID_AVD_HOME="$scratch/avd"
+export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$PATH"
 system_image='system-images;android-35;google_apis;x86_64'
 emu_pid=
 cleanup() {
+  local result=$?
+  if ((result)) && [[ -f "$scratch/screen.xml" ]]; then tail -c 8500 "$scratch/screen.xml" >&2; fi
   if [[ -n "$emu_pid" ]]; then
     adb -s "$serial" emu kill >/dev/null 2>&1 || kill "$emu_pid" 2>/dev/null || true
     wait "$emu_pid" 2>/dev/null || true
@@ -23,6 +26,11 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$ANDROID_AVD_HOME"
 
+if ! command -v sdkmanager >/dev/null; then
+  manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -1)
+  test -x "$manager"
+  export PATH="$(dirname "$manager"):$PATH"
+fi
 sdkmanager 'platform-tools' 'emulator' 'platforms;android-35' 'build-tools;35.0.0' "$system_image"
 bash tools/android-build.sh "$apk"
 keytool -genkeypair -noprompt -keystore "$scratch/test.p12" -storetype PKCS12   -storepass fixture-only -keypass fixture-only -alias android-test -keyalg RSA -keysize 2048   -validity 2 -dname 'CN=Scripter emulator fixture'

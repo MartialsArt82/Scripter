@@ -10,6 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 async function run() {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'scripter-desktop-test-'));
   process.env.ROMAN_TEST_DIR = profile;
+  app.setAppPath(path.resolve(__dirname, '..'));
   const smoke = new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Desktop startup timed out')), 45000);
     app.once('browser-window-created', (_event, window) => {
