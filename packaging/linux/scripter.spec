@@ -2,7 +2,7 @@
 %global __os_install_post %{nil}
 Name:           scripter
 Version:        %{scripter_version}
-Release:        1
+Release:        %{?scripter_release}%{!?scripter_release:1}
 Summary:        Local writing workshop for novels
 License:        LicenseRef-Scripter-and-bundled-components
 URL:            https://github.com/MartialsArt82/Scripter

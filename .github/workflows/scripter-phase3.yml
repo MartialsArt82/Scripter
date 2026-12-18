@@ -13,6 +13,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  rpm:
+    name: Fedora and Nobara RPM (x86_64)
+    if: github.ref == 'refs/heads/codex/server-sync-phase2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Install RPM and Linux print build tools
+        run: sudo apt-get update -qq && sudo apt-get install -y rpm desktop-file-utils libgtk-3-dev libpoppler-glib-dev
+      - name: Build and verify the RPM
+        run: SCRIPTER_RPM_RELEASE="1.sync.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" bash tools/release-build.sh "$RUNNER_TEMP/scripter-rpm" --rpm-only
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Scripter-Online-Fedora-Nobara-x86_64
+          path: |
+            ${{ runner.temp }}/scripter-rpm/*.rpm
+            ${{ runner.temp }}/scripter-rpm/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
   desktop:
     name: Electron on ${{ matrix.os }}
     strategy:

@@ -23,6 +23,8 @@ Unter Linux benötigt der Kapiteldruck aus dem Quellcode das GTK- und Poppler-Hi
 
 ## Optionale Online-Projekte · Phase 2
 
+Unter [Actions → Scripter Phase 3](https://github.com/MartialsArt82/Scripter/actions/workflows/scripter-phase3.yml?query=branch%3Acodex%2Fserver-sync-phase2) findest du das Fedora-/Nobara-RPM für x86_64. Öffne den neuesten Lauf mit erfolgreichem RPM-Build und lade unter **Artifacts** das ZIP **Scripter-Online-Fedora-Nobara-x86_64** herunter. Melde dich dafür bei GitHub an. Entpacke das ZIP und führe im entpackten Ordner `sha256sum -c SHA256SUMS.txt` und anschließend `sudo dnf install ./scripter-*-*.x86_64.rpm` aus. Das Paket aktualisiert eine vorhandene Scripter-Installation. GitHub bewahrt den Download 90 Tage auf.
+
 Über **Projektmenü → Online-Projekte** öffnest du die gemeinsame Schreibansicht. Die Serveradresse ist auf `https://scripter.pwserver.ipv64.de` vorbelegt und lässt sich vor der Anmeldung auf eine andere Scripter-Installation mit gültigem HTTPS-Zertifikat ändern.
 
 - **Konto:** Registriere dich mit einer Einladung, falls der Server eine verlangt. Öffne den Link aus der E-Mail im Browser oder füge ihn unter **E-Mail bestätigen** ein, um das Passwort festzulegen. Eine Projekteinladung fügst du nach der Anmeldung unter **Einladung annehmen** ein.
