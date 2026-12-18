@@ -30,7 +30,7 @@ Diese Anleitung ist für eine spätere Betriebsfreigabe vorgesehen. Das Ziel ist
 
    ```sh
    docker compose --profile maintenance config --quiet
-   docker compose build api
+   docker compose build --pull --no-cache api
    docker compose up -d api
    docker compose ps
    docker compose exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=3).read().decode())"

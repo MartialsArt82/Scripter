@@ -48,6 +48,7 @@ cd "$demo"
 docker network create --internal "$SCRIPTER_NODE64_NETWORK" >/dev/null
 if [[ -z "${SCRIPTER_TEST_IMAGE:-}" ]]; then docker compose build api; fi
 docker compose up -d --wait --wait-timeout 45 --no-build api
+docker compose exec -T api dpkg-query -W libc6 libssl3t64 libzstd1 passwd
 cli() { docker compose run --rm --no-deps -T maintenance python -m scripter_server.cli "$@"; }
 probe() {
   docker compose exec -T api python - "$@" < "$root/tests/compose_restore_probe.py"
