@@ -8,10 +8,10 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import accounts, archive, collaboration, projects
+from . import accounts, archive, collaboration, management, projects
 from .db import migrate, transaction
 from .maintenance import data_lock
-from .security import send_mail
+from .security import identity, send_mail
 from .settings import Settings
 
 STATIC = Path(__file__).with_name("static")
@@ -43,11 +43,12 @@ class RequestLimits:
             return await JSONResponse({"detail": "busy"}, status_code=503, headers={"Retry-After": "2"})(scope, receive, secured)
 
         async with self.slots:
+            path = scope["path"]
+            if (path == "/v1/projects/import" and scope["method"] == "POST"
+                    or scope["method"] == "PUT" and path.count("/") == 5 and "/materials/" in path):
+                return await self.app(scope, receive, secured)
             chunks, length = [], 0
-            limit = self.limit if (
-                scope["path"] == "/v1/projects/import"
-                or scope["method"] == "PUT" and scope["path"].count("/") == 5 and "/materials/" in scope["path"]
-            ) else min(self.limit, 6 * 1024**2)
+            limit = min(self.limit, 6 * 1024**2)
             try:
                 async with asyncio.timeout(30):
                     while True:
@@ -86,6 +87,7 @@ def create_app(settings=None, mailer=send_mail):
     async def lifespan(app):
         with data_lock(settings):
             migrate(settings)
+            settings.spool.mkdir(mode=0o700, exist_ok=True)
             yield
 
     app = FastAPI(title="Scripter Sync", version="1", lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -109,6 +111,11 @@ def create_app(settings=None, mailer=send_mail):
             db.execute("SELECT id FROM accounts LIMIT 1").fetchone()
         return {"status": "ok"}
 
+    @app.get("/v1/server")
+    def server():
+        with transaction(settings) as db:
+            return identity(db)
+
     @app.get("/account", include_in_schema=False)
     def account():
         return FileResponse(STATIC / "account.html")
@@ -121,6 +128,6 @@ def create_app(settings=None, mailer=send_mail):
     def account_style():
         return FileResponse(STATIC / "account.css", media_type="text/css")
 
-    for router in (accounts.router, projects.router, collaboration.router, archive.router):
+    for router in (accounts.router, projects.router, management.router, collaboration.router, archive.router):
         app.include_router(router)
     return app

@@ -46,24 +46,35 @@ def match_password(encoded, password):
 
 def rate_limit(request, action, identity="", maximum=6, seconds=900, per_peer=60):
     settings = request.app.state.settings
-    bucket = now() // seconds
-    # Forwarded headers are intentionally ignored. Behind the proxy the peer budget
-    # is shared. The independent identifier budget still applies across peers.
+    timestamp = now()
+    # Only the socket peer is used. Node64 clients share its peer budget.
     peer = request.client.host if request.client else "unknown"
-    limits = [(action + ":peer:" + peer, per_peer)]
-    if identity:
-        limits.append((action + ":account:" + identity, maximum))
+    global_budget = settings.rate_global_limit
+    peer_budget = per_peer * settings.rate_peer_multiplier
     blocked = False
     with transaction(settings, write=True) as db:
-        for key, limit in limits:
-            count = db.execute(
-                """INSERT INTO rate VALUES(?,?,1)
-                ON CONFLICT(key) DO UPDATE SET count = CASE
-                  WHEN bucket=excluded.bucket THEN min(count+1, 1000000) ELSE 1 END,
-                  bucket=excluded.bucket RETURNING count""",
-                (digest(key), bucket),
-            ).fetchone()[0]
-            blocked |= count > limit
+        # Cleanup is indexed and performed on requests; cardinality has a separate hard bound.
+        db.execute("DELETE FROM rate WHERE bucket<=?", (timestamp,))
+        limits = [
+            ("global", timestamp - timestamp % settings.rate_window, settings.rate_window, global_budget),
+            (action + ":peer:" + peer, timestamp - timestamp % seconds, seconds, peer_budget),
+        ]
+        if identity:
+            limits.append((action + ":account:" + identity, timestamp - timestamp % seconds, seconds, maximum))
+        for key, start, duration, limit in limits:
+            hashed = digest(key)
+            row = db.execute("SELECT count,bucket FROM rate WHERE key=?", (hashed,)).fetchone()
+            if row:
+                if row["count"] >= limit:
+                    blocked = True
+                    break
+                db.execute("UPDATE rate SET count=count+1 WHERE key=?", (hashed,))
+            else:
+                count = db.execute("SELECT count(*) FROM rate").fetchone()[0]
+                if count >= settings.rate_row_limit:
+                    blocked = True
+                    break
+                db.execute("INSERT INTO rate VALUES(?,?,1)", (hashed, start + duration))
     if blocked:
         error(429, "rate_limit")
 
@@ -81,12 +92,29 @@ def authorized(request, write=False):
     with transaction(request.app.state.settings, write) as db:
         account = db.execute(
             """SELECT a.* FROM accounts a JOIN sessions s ON a.id=s.account
-               WHERE s.digest=? AND s.expires>? AND a.verified=1 AND a.disabled=0""",
+               WHERE s.digest=? AND s.expires>? AND a.verified=1 AND a.disabled=0 AND a.recovery_locked=0""",
             (key, now()),
         ).fetchone()
         if account is None:
             error(401, "session_required")
+        path = request.scope["path"]
+        if write and (path == "/v1/projects" or path.startswith("/v1/projects/") or path == "/v1/invites/accept"):
+            require_generation(request, db)
         yield db, account
+
+
+def identity(db):
+    value = db.execute("SELECT id,generation,restored_at FROM server_identity WHERE singleton=1").fetchone()
+    return dict(value)
+
+
+def require_generation(request, db):
+    server = identity(db)
+    supplied = request.headers.get("x-scripter-generation")
+    if not supplied:
+        error(428, {"code": "generation_required", **server})
+    if supplied != server["generation"]:
+        error(409, {"code": "generation_changed", **server})
 
 
 def issue_account_token(db, account, purpose, ttl):
@@ -103,7 +131,7 @@ def issue_account_token(db, account, purpose, ttl):
 def account_token(db, token, purpose):
     row = db.execute(
         """SELECT a.* FROM accounts a JOIN account_tokens t ON t.account=a.id
-           WHERE t.digest=? AND t.purpose=? AND t.expires>? AND a.disabled=0""",
+           WHERE t.digest=? AND t.purpose=? AND t.expires>? AND a.disabled=0 AND a.recovery_locked=0""",
         (digest(token), purpose, now()),
     ).fetchone()
     if not row:
@@ -115,7 +143,7 @@ def send_mail(settings, email, purpose, token):
     if not settings.smtp_host or not settings.smtp_from:
         raise OSError("SMTP is not configured")
     texts = {
-        "verify": ("Scripter · E-Mail bestätigen", "Bestätige deine E-Mail-Adresse."),
+        "verify": ("Scripter · E-Mail bestätigen", "Bestätige deine E-Mail-Adresse und lege dein Passwort fest."),
         "reset": ("Scripter · Passwort zurücksetzen", "Setze dein Passwort zurück."),
     }
     subject, description = texts[purpose]

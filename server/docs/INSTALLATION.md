@@ -1,11 +1,11 @@
 # Installation auf Raspberry Pi 3 Model B
 
-Diese Anleitung ist für die Freigabe der Betriebsphase gedacht. Installationsziel ist Debian 13 ARM64 mit Docker Compose v2. Benötigt werden eine eigene Datenpartition oder ein persistentes lokales Verzeichnis und ein separates Sicherungsziel. SQLite benötigt ein Dateisystem mit zuverlässigen Dateisperren. Datenbank und WAL gehören auf lokalen Speicher.
+Diese Anleitung ist für eine spätere Betriebsfreigabe vorgesehen. Das Ziel ist Debian 13 ARM64 mit Docker Compose v2. SQLite benötigt ein lokales persistentes Dateisystem mit zuverlässigen Dateisperren. Datenbank, WAL und temporäre Uploads gehören ins Scripter-Datenverzeichnis. Sicherungen gehören auf separaten Speicher.
 
 ## Vorbereitung nach Freigabe
 
-1. Prüfe `uname -m` auf `aarch64`, die Compose-Version und ob der Loopback-Port 8081 frei ist. Der bestehende Dienst auf Port 8080 kann parallel laufen. Verwende nur ein eigenes Verzeichnis für Scripter.
-2. Wechsle im freigegebenen Quellstand zu `server/`. Erstelle Konfiguration und Verzeichnisse. Die Compose-Anwendung heißt `scripter-sync`. Container, SQLite-Datei und Backups liegen getrennt von SLAPP.
+1. Prüfe `uname -m` auf `aarch64`, die Compose-Version, den freien RAM und den Datenträgerplatz. Scripter hat eigene Container, Daten und Backups. Sein interner Port ist 8081. Der bestehende Dienst auf Port 8080 kann parallel laufen.
+2. Wechsle im freigegebenen Quellstand zu `server/`. Erstelle Konfiguration und Verzeichnisse für das Compose-Projekt `scripter-sync`.
 
    ```sh
    cp .env.example .env
@@ -15,48 +15,68 @@ Diese Anleitung ist für die Freigabe der Betriebsphase gedacht. Installationszi
    sudo install -o 10001 -g 10001 -m 0400 /dev/null secrets/smtp-password
    ```
 
-   Die Besitzerangaben gelten für Docker auf dem Pi ohne UID-Remapping. Bei Rootless Docker den Host-Besitzer entsprechend der UID-Abbildung einstellen. Lege das SMTP-Passwort über den vorgesehenen Secret-Speicher in der Datei ab. Dateieinstellungen wie `SCRIPTER_DATA_DIR` und `SCRIPTER_BACKUP_DIR` können in `.env` auf andere Verzeichnisse zeigen. Für den SMTP-Test genügen isolierte Testkonten des gewählten Mailanbieters.
-3. Setze SMTP-Host, Absender und ggf. Benutzer. Port 587 nutzt STARTTLS, Port 465 implizites TLS mit `SCRIPTER_SMTP_IMPLICIT_TLS=true`. Der Server prüft das SMTP-Zertifikat. Öffentliche Registrierung ist standardmäßig deaktiviert. Zum Start sind mindestens rund 1 GiB freier Platz für Image, Datenbank und WAL sinnvoll. Lege Sicherungen auf separatem Speicher ab.
-4. Prüfe die Compose-Konfiguration und starte den Dienst.
+   Diese UID-/GID-Angaben gelten für Docker ohne UID-Remapping. Bei Rootless Docker den Host-Besitzer entsprechend der UID-Abbildung einstellen. Lege das SMTP-Passwort über den vorgesehenen Secret-Speicher in der Datei ab. `SCRIPTER_DATA_DIR` und `SCRIPTER_BACKUP_DIR` können in `.env` auf eigene Verzeichnisse zeigen. Verwende disjunkte Verzeichnisse und verlinke Backups nicht ins Datenverzeichnis.
+3. Setze SMTP-Host, Absender und ggf. Benutzer. Port 587 nutzt STARTTLS, Port 465 implizites TLS mit `SCRIPTER_SMTP_IMPLICIT_TLS=true`. Der Server prüft das SMTP-Zertifikat. Öffentliche Registrierung ist standardmäßig deaktiviert. Plane Platz für das Image, die Datenbank mit standardmäßig 512 MiB Obergrenze, WAL, temporäre Uploads oder Exporte und parallel mindestens zwei Snapshot-Dateien am Sicherungsziel. Beim Standardlimit können zwei laufende SCRPT-Anfragen zusammen bis zu rund 146 MiB temporären Datenträgerplatz belegen.
+4. Lege ein separates internes Docker-Netz an und verbinde ausschließlich den zuständigen Node64-Konnektor mit diesem Netz. Nutze den tatsächlichen Containernamen.
 
    ```sh
-   docker compose config --quiet
+   docker network create --internal scripter-node64
+   docker network connect scripter-node64 NODE64_CONTAINERNAME
+   docker network inspect scripter-node64 --format '{{.Internal}}'
+   ```
+
+   Das Netz ist in Compose extern referenziert. Wenn Node64 später als Container neu angelegt wird, stelle die Verbindung über seine eigene freigegebene Konfiguration dauerhaft sicher. Die API hat ein getrenntes Ausgangsnetz für SMTP. Weder 8081 noch die Datenbank werden auf dem Host veröffentlicht.
+5. Prüfe den lokalen Build und starte nach Freigabe den Dienst.
+
+   ```sh
+   docker compose --profile maintenance config --quiet
    docker compose build api
    docker compose up -d api
    docker compose ps
-   curl -fsS http://127.0.0.1:8081/healthz
+   docker compose exec -T api python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=3).read().decode())"
    ```
 
-   Der Worker hat standardmäßig 384 MiB RAM, 1 CPU und höchstens zwei gleichzeitige API-Anfragen mit Scripter-Inhalten. CPU-Quota ist Docker-Zeitbudget, keine Reservierung. Das Ziel ist Betrieb mit wenigen gleichzeitigen Nutzern. Beobachte beim freigegebenen Test `docker stats --no-stream`, Host-RAM, CPU-Temperatur und Datenträgerplatz, besonders beim ZIP-Import und SMTP.
+   Die API ist standardmäßig auf 256 MiB RAM, 0,75 CPU, einen Worker und zwei gleichzeitig bearbeitete Inhaltsanfragen begrenzt. Der kurzlebige Wartungsdienst erhält 128 MiB und 0,5 CPU. Das sind Obergrenzen, keine Reservierungen. Plane Backups für Zeiten mit wenig Auslastung und prüfe auf dem Pi den Gesamtspeicher zusammen mit SLAPP und Node64. Miss beim ersten freigegebenen Lasttest mit `docker stats --no-stream`, Host-RAM, CPU-Temperatur und Datenträgerplatz. Bei einem Neubau auf dem Pi ggf. den lokalen Build auf eine freigegebene ARM64-Buildmaschine verlagern.
 
 ## Node64 und PROXY64
 
-- Reserviere in Node64 den Hostnamen `scripter.pwserver.ipv64.de` und verknüpfe ihn mit dem bestehenden HTTPS-Einstieg von PROXY64. Konfiguriere eine **eigene** Host-Route für Scripter. Der Upstream auf dem Pi ist `http://127.0.0.1:8081`. Der vorhandene Upstream für SLAPP bleibt auf Port 8080.
-- Das Loopback-Binding setzt voraus, dass der Proxy oder sein lokaler Konnektor denselben Host-Netzwerkraum erreicht. Wenn PROXY64 in einem weiteren Container oder auf einem anderen Host läuft, muss der konkrete private Netzpfad vor Installation geklärt werden. Ein Proxy-Container erreicht mit seinem eigenen `127.0.0.1` den API-Container nicht. Ein privates separates Proxy-Netz oder ein bestehender autorisierter lokaler Konnektor sind mögliche Anbindungen. Auf der öffentlichen Hostadresse bleibt 8081 geschlossen.
-- Leite `Authorization`, Methoden und Request-Body durch. Vermeide Body- und Auth-Header-Logging. Logge nur erforderliche Metadaten, möglichst ohne Querystrings. Cache die API nicht. Setze die Uploadgröße passend zu `SCRIPTER_BODY_LIMIT` und begrenze Verbindungszahl und -rate zusätzlich im Proxy. Der Standalone-Server vertraut keinem Client-`X-Forwarded-For`. Seine Peer-Rate ist hinter dem Proxy daher ein gemeinsames Budget.
-- Leite HTTP zu gültigem HTTPS um. Prüfe DNS, TLS-Zertifikat und `curl -fsS https://scripter.pwserver.ipv64.de/healthz` erst am freigegebenen Ziel. Weder SQLite noch das Admin-CLI brauchen einen Netzwerkport. Frontend und Bridge müssen später den systemweiten TLS-Vertrauenstore verwenden.
+- Reserviere `scripter.pwserver.ipv64.de` und nutze eine eigene HTTPS-Hostroute über PROXY64 zum Node64-Konnektor. Der private Upstream für den angeschlossenen Konnektor lautet `http://scripter-api:8081`. Ein Loopback- oder öffentlicher Host-Port ist nicht erforderlich.
+- Reiche `Authorization`, `X-Scripter-Generation`, `Idempotency-Key`, `X-Material-Name`, Methoden und Body durch. Deaktiviere Cache, Body- und Auth-Header-Logging für die API. Wenn der Proxy pfadbezogene Uploadgrenzen unterstützt, setze für SCRPT-Import mindestens das konfigurierte ZIP-Transportlimit (standardmäßig 73 MiB) und für Materialdateien die Einzeldateigröße (12 MiB). Wähle eine passende Zeitgrenze für den 90-Sekunden-Upload.
+- Ergänze am vertrauenswürdigen Proxy eigene Grenzen pro Verbindung beziehungsweise Client, soweit der Proxy die Client-IP verlässlich kennt. Die API ignoriert Forwarded-Header und teilt das Peer-Budget für den tatsächlichen Node64-Konnektor. Erhöhe bei legitimen geteilten Zugriffen bei Bedarf `SCRIPTER_RATE_PEER_MULTIPLIER`. Kontobudget, globale Rate und Zeilenlimit bleiben dabei wirksam.
+- Leite HTTP zu gültigem HTTPS um. Prüfe DNS, TLS-Zertifikat und `curl -fsS https://scripter.pwserver.ipv64.de/healthz` erst am freigegebenen Ziel. Für das Admin-CLI wird kein Dienstport benötigt.
 
 ## Konten per CLI
 
 ```sh
-docker compose exec api python -m scripter_server.cli create-user autor@example.com "Beispielkonto" --verified
-docker compose exec api python -m scripter_server.cli invite-registration --email test@example.com
-docker compose exec api python -m scripter_server.cli list-users
-docker compose exec api python -m scripter_server.cli revoke-sessions autor@example.com
+docker compose run --rm --no-deps maintenance python -m scripter_server.cli invite-registration --email test@example.com
+docker compose run --rm --no-deps maintenance python -m scripter_server.cli list-users
+docker compose run --rm --no-deps maintenance python -m scripter_server.cli revoke-sessions autor@example.com
 ```
 
-Verwende `--verified` nur nach separater administrativer Prüfung. Das CLI bietet außerdem `verify-user`, `disable-user`, `enable-user`, `reset-password`, `revoke-registration` und `prune`. Passwörter werden interaktiv gelesen. Ein ausgegebener Einladungslink ist ein Geheimnis. Gib ihn über einen dafür vorgesehenen privaten Kanal weiter. Der Server loggt seinen Inhalt nicht.
+`create-user … --verified` und `verify-user` setzen administrative Prüfung der E-Mail-Inhaberschaft und interaktive Passwortvergabe voraus. Das CLI bietet auch `disable-user`, `enable-user`, `reset-password`, `revoke-registration` und `prune`. Ein ausgegebener Einladungslink ist ein Geheimnis. Gib ihn nur über einen privaten Kanal weiter.
 
 ## Backup, Restore und Aufbewahrung
 
-- `sh scripts/backup.sh` erzeugt einen konsistenten SQLite-Snapshot mit Sicherung der Materialdateien innerhalb der Datenbank. Die Dateirechte sind 0600. Danach entfernt `prune` abgelaufene Sitzungen, Rate-Limit-Einträge und alte Idempotenzdaten.
-- Plane nach Freigabe regelmäßige Sicherungen. Für einen kleinen Pi eignen sich als Anfangswert 14 tägliche und vier wöchentliche Sicherungen auf einem verschlüsselten separaten Ziel. Bewahre mindestens eine Kopie außerhalb des Pi auf. Snapshots enthalten personenbezogene und vertrauliche Projektdaten. Bestimme das tatsächliche Zeitfenster und prüfe Wiederherstellungen mit Testdaten. Die Skripte richten keinen Timer ein.
-- Restore überschreibt die Scripter-Datenbank. Erstelle vorab ein aktuelles Backup und stelle sicher, dass nur der Scripter-Compose-Dienst betroffen ist. Nach der ausdrücklichen Bestätigung kann ein geprüftes Archiv im Backup-Verzeichnis geladen werden:
+- `sh scripts/backup.sh` erzeugt einen konsistenten SQLite-Snapshot mit Materialdateien. Die Dateirechte sind 0600. Das Skript führt danach `prune` aus. Nur der netzlose Wartungscontainer mountet das Sicherungsverzeichnis. Der laufende API-Container kann weder Sicherungen lesen noch überschreiben.
+- Für den Betrieb kommen beispielsweise 14 tägliche und vier wöchentliche Sicherungen auf separatem verschlüsseltem Speicher infrage. Halte mindestens eine Kopie außerhalb des Pi vor. Snapshots enthalten personenbezogene und vertrauliche Projektdaten. Bestimme das tatsächliche Zeitfenster und prüfe Restore regelmäßig mit Testdaten. Die Skripte richten keinen Timer ein.
+- Lege vor dem Restore eine aktuelle, separat aufbewahrte Sicherung an. Nach ausdrücklicher Bestätigung kannst du eine geprüfte Scripter-Datei laden.
 
   ```sh
   sh scripts/restore.sh --replace scripter-YYYYMMDDTHHMMSSZ.sqlite3
   ```
 
-  Das Skript stoppt zuvor die API. Der Restore prüft Schema und SQLite-Integrität und ersetzt die Datenbank im selben Dateisystem atomar. Wiederhergestellte Sitzungen, Verifizierungs- und Reset-Links sowie Einladungen werden ungültig, um widerrufene Zugangsdaten nicht wieder zu aktivieren. Wenn der Restore fehlschlägt, bleibt die API für die Diagnose gestoppt.
+  Das Skript stoppt ausschließlich die Scripter-API. Der Wartungsprozess prüft Schema und SQLite-Integrität, schreibt den bisherigen Stand in eine separate `before-restore-…`-Datei und ersetzt die Live-Datenbank atomar. Dabei wechseln die Synchronisationsgeneration und der Zugriffsstatus. Die API startet nach Erfolg mit wiederhergestellten Konten und Projekten in Quarantäne. Bei Fehlschlag bleibt die API für die Diagnose gestoppt.
 
-Die App-Builds verwenden die bestehende Release-Pipeline. Das Serverpaket wird lokal auf dem Pi oder einer freigegebenen ARM64-Buildmaschine gebaut. In diesem Branch gibt es keinen Deployment-Workflow.
+## Administrative Freigabe nach Restore
+
+1. Prüfe `list-users` und `list-recovery-projects`. Gleiche Eigentümer, Sperren, Löschentscheidungen und zwischenzeitlich entfernte Mitglieder mit der Vorher-Sicherung und deinen Aufzeichnungen ab.
+2. Bestätige die Inhaberschaft jedes benötigten Kontos separat. Entsperre ein wiederhergestelltes Konto über `recover-user` mit einem neuen interaktiv vergebenen Passwort. Ein weiterhin gesperrtes Konto kann diesen Schritt nicht abschließen. Ein administratives `enable-user` allein hebt die Restore-Quarantäne nicht auf.
+3. Bestätige Eigentümer, Projekt-ID und Titel des geprüften Projekts. Es wird zuerst im schreibgeschützten Archiv freigegeben. Der Eigentümer prüft den Stand und hebt die Archivierung auf, wenn wieder online bearbeitet werden soll. Mitglieder werden neu und mit überprüften Kapitelrechten eingeladen.
+
+   ```sh
+   docker compose run --rm --no-deps maintenance python -m scripter_server.cli list-recovery-projects
+   docker compose run --rm --no-deps maintenance python -m scripter_server.cli recover-user autor@example.com --confirm-email-ownership
+   docker compose run --rm --no-deps maintenance python -m scripter_server.cli release-project PROJEKT_UUID --owner-email autor@example.com --confirm-title 'Geprüfter Titel'
+   ```
+
+Die Vorher-Sicherung hält auch neuere Konfliktfassungen. Vergleiche bei Bedarf beide Datenbankstände in einer isolierten Umgebung. Erhalte lokale Projektentwürfe getrennt. Wiederhole niemals vorgemerkte Offline-Änderungen unter einer anderen Servergeneration ungeprüft.

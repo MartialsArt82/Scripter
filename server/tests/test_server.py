@@ -1,3 +1,4 @@
+from argparse import Namespace
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from io import BytesIO
@@ -9,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from scripter_server.app import create_app
+from scripter_server.cli import administer
 from scripter_server.db import transaction
 from scripter_server.maintenance import backup, restore
 from scripter_server.projects import add_invite
@@ -29,16 +31,20 @@ def bearer(token):
 class Scenario:
     def __init__(self, client, settings, sent):
         self.client, self.settings, self.sent = client, settings, sent
+        self.server = client.get("/v1/server").json()
+        self.generation_headers = {"X-Scripter-Generation": self.server["generation"]}
 
     def request(self, method, path, token=None, status=200, **options):
         headers = options.pop("headers", {})
         if token:
-            headers = bearer(token) | headers
+            headers = bearer(token) | self.generation_headers | headers
         response = self.client.request(method, "/v1" + path, headers=headers, **options)
         assert response.status_code == status, (method, path, status, response.text[:300])
         return response
 
     def post(self, path, data, token=None, status=200):
+        if path.endswith("/sync"):
+            data = {"generation": self.server["generation"]} | data
         return self.request("POST", path, token, status, json=data).json()
 
     def login(self, email, password=PASSWORD, status=200):
@@ -48,14 +54,14 @@ class Scenario:
         email = name + "@example.com"
         with transaction(self.settings, write=True) as db:
             link = add_invite(db, None, email, None, 1, 1, self.settings.origin)["link"]
-        data = {"email": email, "name": name, "password": PASSWORD, "invitation": link.split("=")[-1]}
+        data = {"email": email, "name": name, "invitation": link.split("=")[-1]}
         self.post("/auth/register", data, status=202)
         assert self.sent[-1][:2] == (email, "verify")
-        self.post("/auth/verify", {"token": self.sent[-1][2]})
+        self.post("/auth/verify", {"token": self.sent[-1][2], "password": PASSWORD})
         return self.login(email) | {"email": email}
 
     def invite(self, project, owner, user, role, **options):
-        invite = self.post(f"/projects/{project}/invites", {"role": role, **options}, owner, 201)
+        invite = self.post(f"/projects/{project}/invites", {"role": role, "chapter_scope": "all", **options}, owner, 201)
         code = invite["link"].split("=")[-1]
         self.post("/invites/accept", {"token": code}, user)
         return invite, code
@@ -82,7 +88,7 @@ def scenario(tmp_path):
 
 def test_registration_verification_reset_and_revocation(scenario):
     s = scenario
-    denied = {"email": "new@example.com", "name": "New", "password": PASSWORD}
+    denied = {"email": "new@example.com", "name": "New"}
     s.post("/auth/register", denied, status=400)
     user = s.account("writer")
     token = user["token"]
@@ -112,9 +118,9 @@ def test_public_registration_option_and_rate_limit(tmp_path):
     with TestClient(create_app(settings, lambda _, *mail: sent.append(mail))) as client:
         s = Scenario(client, settings, sent)
         email = "synthetic-public@example.com"
-        s.post("/auth/register", {"email": email, "name": "Public", "password": PASSWORD}, status=202)
+        s.post("/auth/register", {"email": email, "name": "Public"}, status=202)
         s.login(email, status=401)
-        s.post("/auth/verify", {"token": sent[-1][2]})
+        s.post("/auth/verify", {"token": sent[-1][2], "password": PASSWORD})
         for i in range(5):
             s.login(email, "synthetic wrong password", status=401)
         s.login(email, status=429)
@@ -163,12 +169,12 @@ def test_project_invitation_registration_requires_acceptance(scenario):
     s = scenario
     owner = s.account("owner")
     project, live, _ = s.project(owner["token"])
-    invitation = s.post(f"/projects/{project}/invites", {"role": "author"}, owner["token"], 201)
+    invitation = s.post(f"/projects/{project}/invites", {"role": "author", "chapter_scope": "all"}, owner["token"], 201)
     token = invitation["link"].split("=")[-1]
-    data = {"name": "New member", "email": "newmember@example.com", "password": PASSWORD, "invitation": token}
+    data = {"name": "New member", "email": "newmember@example.com", "invitation": token}
     s.post("/auth/register", data, status=202)
     s.post("/auth/register", data | {"email": "other@example.com"}, status=400)
-    s.post("/auth/verify", {"token": s.sent[-1][2]})
+    s.post("/auth/verify", {"token": s.sent[-1][2], "password": PASSWORD})
     member = s.login(data["email"])["token"]
     s.request("GET", f"/projects/{project}/chapters/{live}", member, 404)
     s.post("/invites/accept", {"token": token}, member)
@@ -232,7 +238,7 @@ def test_concurrent_updates_keep_losing_draft_and_comments(scenario):
     comment_data = {"id": comment, "body": "Synthetic comment", "color": "blue"}
     with ThreadPoolExecutor(2) as pool:
         def update(user, title, operation):
-            return s.client.put("/v1" + chapter, headers=bearer(user["token"]),
+            return s.client.put("/v1" + chapter, headers=bearer(user["token"]) | s.generation_headers,
                                 json={"base_revision": 1, "operation": operation, "title": title, "html": "<p>text</p>"})
 
         first, second = identifier(), identifier()
@@ -348,7 +354,12 @@ def test_backup_restore_roundtrip(scenario, tmp_path):
     with TestClient(create_app(restored)) as client:
         recovered = Scenario(client, restored, [])
         recovered.request("GET", "/auth/me", user["token"], 401)
-        token = recovered.login(user["email"])["token"]
+        recovered.login(user["email"], status=401)
+        with transaction(restored, write=True) as db:
+            administer(db, restored, Namespace(command="recover-user", email=user["email"]), OTHER)
+            administer(db, restored, Namespace(command="release-project", project=project,
+                       owner_email=user["email"], confirm_title="Synthetic manuscript"), None)
+        token = recovered.login(user["email"], OTHER)["token"]
         assert recovered.request("GET", path, token).json()["title"] == "Saved at revision two"
         assert len(recovered.request("GET", path + "/history", token).json()) == 2
 

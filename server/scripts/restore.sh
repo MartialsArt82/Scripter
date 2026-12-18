@@ -9,5 +9,5 @@ case "$2" in
   *[!a-zA-Z0-9._-]*|.*|'' ) exit 2 ;;
 esac
 docker compose stop api
-docker compose run --rm --no-deps api sh -c 'umask 077; exec python -m scripter_server.cli restore --replace "$1"' restore "/backup/$2"
+docker compose run --rm --no-deps -T maintenance sh -c 'umask 077; exec python -m scripter_server.cli restore --replace "$1"' restore "/backup/$2"
 docker compose up -d api

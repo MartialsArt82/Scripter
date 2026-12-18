@@ -2,15 +2,18 @@ name: scripter-sync
 services:
   api:
     build: .
+    image: scripter-sync:local
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:8081:8081"
+    expose: ["8081"]
+    networks:
+      node64:
+        aliases: [scripter-api]
+      egress: {}
     env_file: .env
     environment:
       SCRIPTER_DATA: /var/lib/scripter
     volumes:
       - "${SCRIPTER_DATA_DIR:-./state}:/var/lib/scripter"
-      - "${SCRIPTER_BACKUP_DIR:-./backups}:/backup"
     secrets:
       - smtp_password
     read_only: true
@@ -18,8 +21,8 @@ services:
       - /tmp:size=32m,mode=1777
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    cpus: "${SCRIPTER_CPUS:-1.0}"
-    mem_limit: "${SCRIPTER_MEMORY:-384m}"
+    cpus: "${SCRIPTER_CPUS:-0.75}"
+    mem_limit: "${SCRIPTER_MEMORY:-256m}"
     pids_limit: 64
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/healthz', timeout=3).close()"]
@@ -32,6 +35,32 @@ services:
       options:
         max-size: "2m"
         max-file: "3"
+  maintenance:
+    image: scripter-sync:local
+    pull_policy: never
+    profiles: [maintenance]
+    network_mode: none
+    env_file: .env
+    environment:
+      SCRIPTER_DATA: /var/lib/scripter
+      SCRIPTER_SMTP_PASSWORD_FILE: ""
+    command: ["python", "-m", "scripter_server.cli", "--help"]
+    volumes:
+      - "${SCRIPTER_DATA_DIR:-./state}:/var/lib/scripter"
+      - "${SCRIPTER_BACKUP_DIR:-./backups}:/backup"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: "${SCRIPTER_MAINTENANCE_CPUS:-0.5}"
+    mem_limit: "${SCRIPTER_MAINTENANCE_MEMORY:-128m}"
+    pids_limit: 24
+networks:
+  node64:
+    name: "${SCRIPTER_NODE64_NETWORK:-scripter-node64}"
+    external: true
+  egress: {}
 secrets:
   smtp_password:
     file: "${SCRIPTER_SMTP_SECRET:-./secrets/smtp-password}"

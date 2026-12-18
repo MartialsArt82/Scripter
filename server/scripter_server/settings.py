@@ -20,6 +20,20 @@ class Settings:
     project_limit: int = 64 * 1024**2
     database_limit: int = 512 * 1024**2
     history_limit: int = 30
+    manifest_limit: int = 8 * 1024**2
+    rate_window: int = 900
+    rate_global_limit: int = 1200
+    rate_row_limit: int = 2048
+    rate_peer_multiplier: int = 1
+
+    @property
+    def archive_limit(self):
+        # Headroom for duplicate ZIP headers and the manifest.
+        return self.project_limit + self.manifest_limit + 1024**2
+
+    @property
+    def spool(self):
+        return self.data / "spool"
 
     @property
     def database(self):
@@ -49,6 +63,10 @@ class Settings:
             project_limit=int(environ.get("SCRIPTER_PROJECT_LIMIT", cls.project_limit)),
             database_limit=int(environ.get("SCRIPTER_DATABASE_LIMIT", cls.database_limit)),
             history_limit=int(environ.get("SCRIPTER_HISTORY_LIMIT", cls.history_limit)),
+            manifest_limit=int(environ.get("SCRIPTER_MANIFEST_LIMIT", cls.manifest_limit)),
+            rate_global_limit=int(environ.get("SCRIPTER_RATE_GLOBAL_LIMIT", cls.rate_global_limit)),
+            rate_row_limit=int(environ.get("SCRIPTER_RATE_ROW_LIMIT", cls.rate_row_limit)),
+            rate_peer_multiplier=int(environ.get("SCRIPTER_RATE_PEER_MULTIPLIER", cls.rate_peer_multiplier)),
         )
 
     def __post_init__(self):
@@ -59,3 +77,9 @@ class Settings:
             raise ValueError("Expected file_limit <= body_limit <= project_limit <= database_limit")
         if self.body_limit > 64 * 1024**2 or not (1 <= self.history_limit <= 100):
             raise ValueError("Request or history limit out of range")
+
+        if not (0 < self.manifest_limit <= min(self.project_limit, 16 * 1024**2)):
+            raise ValueError("Manifest limit out of range")
+        if not (2 <= self.rate_row_limit <= 10000 and 1 <= self.rate_global_limit <= 10000
+                and 1 <= self.rate_peer_multiplier <= 8 and 1 <= self.rate_window <= 86400):
+            raise ValueError("Rate limits out of range")

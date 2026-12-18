@@ -16,13 +16,14 @@
       <label>Einladungslink oder Code <input id="code" maxlength="400" required autocomplete="off"></label>
       <label>E-Mail <input id="email" type="email" required autocomplete="email"></label>
       <label>Anzeigename für neue Konten <input id="name" maxlength="180" autocomplete="nickname"></label>
-      <label>Passwort <input id="password" type="password" required maxlength="256"></label>
+      <label>Passwort für bestehende Konten <input id="password" type="password" required maxlength="256" autocomplete="current-password"></label>
       <button value="login">Anmelden und annehmen</button>
       <button value="register" formnovalidate>Registrieren</button>
     </form>
     <form id="verify" hidden>
-      <h2>E-Mail bestätigen</h2>
-      <button>E-Mail-Adresse bestätigen</button>
+      <h2>E-Mail bestätigen und Passwort festlegen</h2>
+      <label>Neues Passwort <input id="registration-password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></label>
+      <button>Registrierung abschließen</button>
     </form>
     <form id="reset" hidden>
       <h2>Passwort zurücksetzen</h2>

@@ -1,4 +1,4 @@
-# API-Vertrag v1
+# API-Vertrag v1 · Phase 1.1
 
 Basis `https://scripter.pwserver.ipv64.de/v1`. JSON verwendet UTF-8. IDs sind kleingeschriebene UUIDs und Zeiten UTC-Unixsekunden. Geschützte Aufrufe verwenden `Authorization: Bearer <opaque-token>`. Linktoken gehen ausschließlich im JSON-Body an die API. `GET /openapi.json` liefert die genauen Eingabetypen. `GET /healthz` prüft die Datenbankverbindung und liefert nur einen Status.
 
@@ -6,32 +6,51 @@ Basis `https://scripter.pwserver.ipv64.de/v1`. JSON verwendet UTF-8. IDs sind kl
 
 | Methode und Pfad relativ zu /v1 | Felder und Ergebnis |
 |---|---|
-| POST /auth/register | `email, name, password, invitation?`. Standardmäßig Einladung erforderlich. `202` und SMTP-Verifizierungslink. |
-| POST /auth/verify, POST /auth/verify/request | `token` bestätigen oder mit `email` erneut senden. |
+| POST /auth/register | `email, name, invitation?`. Standardmäßig Einladung erforderlich. `202` und SMTP-Verifizierungslink. Das Passwortfeld ist in diesem Schritt ungültig. |
+| POST /auth/verify | `token, password, name?`. Prüft den E-Mail-Nachweis und setzt das neue Passwort in einer Transaktion. Der Token ist einmalig. |
+| POST /auth/verify/request | `email` sendet für eine gültige Vormerkung einen Ersatzcode mit unverändertem Ablaufdatum. |
 | POST /auth/login | `email, password`. Ergebnis `token, expires, id, name`. |
 | GET /auth/me | Eigene `id, email, name`. |
 | POST /auth/password | `current, password`. Widerruft alle Sitzungen. |
 | POST /auth/reset/request, POST /auth/reset | `email` anfordern, `token, password` einlösen. Widerruft alle Sitzungen. |
 | POST /auth/logout, POST /auth/logout/all | Aktuelle oder alle Sitzungen widerrufen. |
-| POST /projects/{p}/invites | Eigentümer setzt `role, email?, ttl_hours?, uses?, initial_access?`. Ergebnis `id, expires, link`. Standard 72 h und einmalig. |
+| POST /projects/{p}/invites | Eigentümer setzt `role, email?, ttl_hours?, uses?, chapter_scope?, chapters?, initial_access?`. Ergebnis `id, expires, link`. Standard 72 h und einmalig. |
 | GET /projects/{p}/invites, DELETE /projects/{p}/invites/{id} | Eigentümer listet offene Einladungen oder widerruft eine. Der Link wird nur beim Erstellen ausgegeben. |
 | POST /projects/{p}/invites/{id}/rotate | Eigentümer erzeugt einen kopierbaren Ersatzlink. Der frühere Link verliert seine Gültigkeit. |
 | POST /invites/accept | `token`, nach Anmeldung und E-Mail-Verifizierung. Erst die atomare Annahme erzeugt die Mitgliedschaft. |
 
 Registrierte Personen können die ursprüngliche Einladung nach E-Mail-Verifizierung öffnen. Browser-Fallback `/account#invite=…` akzeptiert auch manuell eingegebene Codes. Ein Projektlink kann die Registrierung ermöglichen, sein Einlösen für das Projekt erfordert jedoch eine explizite Annahme. Der Browser widerruft seine temporäre Sitzung nach der Annahme.
 
+Eine erfolgreiche Vormerkung belegt einen Einladungsplatz bis zu 30 Minuten. Nach E-Mail-Bestätigung hält ein Projektlink den Platz für die ausdrückliche Annahme bis zu 24 Stunden, jeweils höchstens bis zum Ablauf der Einladung. Registrierungseinladungen werden mit der Bestätigung verbraucht. Widerruf, Rotation und Ablauf geben Platz und Vormerkung frei.
+
+`chapter_scope` ist standardmäßig `none`. `all` gewährt die mit `initial_access` gewählte Stufe oder den Rollen-Höchstwert, auch für spätere Kapitel. `selected` erfordert ein Objekt `chapters` mit Kapitel-ID und Stufe. Die Einlösung übernimmt nur darin enthaltene aktive Kapitel. Alle übrigen und künftigen Kapitel starten bei `none`. Die Rollenobergrenze gilt für jede Einzelstufe. Die Einladungsliste enthält `default_level` und die begrenzten Freigaben als numerische Stufen (0–3).
+
+## Serveridentität und Restore
+
+`GET /server` gibt ohne Anmeldung `id, generation, restored_at` aus. `id` identifiziert die Serverinstallation dauerhaft. Nach einem Restore wechselt `generation`. `restored_at` ist bis zum ersten Restore `null`.
+
+Alle projektbezogenen Schreibaufrufe und `POST /invites/accept` benötigen `X-Scripter-Generation` mit der Generation, auf der die Änderung basiert. Fehlend ist `428 generation_required`, abweichend ist `409 generation_changed`. Beide liefern `{"detail":{"code":"…","id":"…","generation":"…","restored_at":…}}`. Die Generationsprüfung und die Änderung liegen in derselben Transaktion. Kontooperationen sowie die leseorientierte `POST /sync` brauchen den Header nicht.
+
+Nach einer neuen Generation gespeicherte Serverrevisionen und den Servercache neu abgleichen. Je Server-ID, Konto, Projekt **und Generation** indizieren. Lokale Entwürfe und die alte Outbox separat behalten. Niemals einer alten Operation automatisch den neuen Header oder eine neue Basisrevision geben. Nach Neuanmeldung und Berechtigungsprüfung beide Fassungen vergleichen und nur eine ausdrücklich neu bestätigte Änderung mit aktueller Revision und neuer Operations-ID senden. Die API selbst verändert keine lokalen Clientdaten.
+
 ## Projekte, Kapitel und Berechtigungen
 
 | Methode und Pfad | Verhalten |
 |---|---|
-| GET /projects, POST /projects | Sichtbare Projektliste mit Rolle. Erstellen mit `title, author?`. |
+| GET /projects, POST /projects | Sichtbare Projektliste mit Rolle und Zustand. `?include_deleted=true` zeigt Eigentümern auch ihre Löschvormerkungen. Erstellen mit `title, author?`. |
+| GET, PATCH /projects/{p} | Details mit `revision` und `lifecycle`. Eigentümer ändern mit `base_revision` und optional `title, author, category, accent, book`. `book` akzeptiert einzelne Buchsatzfelder. |
+| PUT /projects/{p}/archive | Eigentümer setzt `base_revision, archived`. Archivierte Projekte bleiben lesbar. Änderungen am Manuskript und neue Freigaben sind gesperrt. |
+| DELETE /projects/{p}, POST /projects/{p}/restore | Eigentümer sendet `base_revision, confirm_title`. Löschung setzt vorheriges Archivieren voraus. Wiederherstellung setzt das Projekt ins Archiv. Beide speichern die Inhalte weiterhin. |
+| GET /projects/{p}/deleted-chapters | Eigentümer sieht IDs, Titel und Revisionen gelöschter Kapitel. |
+| POST /projects/{p}/chapters/{c}/restore | Eigentümer sendet `base_revision, operation`. Stellt Kapitel und erhaltene Kommentar- und Verlaufsdaten unter derselben ID mit neuer Manuskriptrevision wieder her. |
 | GET /projects/{p}/members, GET /projects/{p}/rights | Eigentümer sieht Mitglieder und explizite Kapitelrechte. |
 | PATCH /projects/{p}/members/{a}, DELETE /projects/{p}/members/{a} | Rolle ändern oder Mitglied entfernen. |
+| PUT /projects/{p}/members/{a}/default-right | Eigentümer setzt `level` für alle Kapitel ohne Einzelrecht. `null` wählt den Rollen-Höchstwert. Bestehende Einzelrechte haben Vorrang. |
 | PUT /projects/{p}/chapters/{c}/rights/{a} | `level` setzt ein Recht oder `null` für Standard. |
 | POST /projects/{p}/chapters | Eigentümer legt ein Kapitel mit `title, html?, goal?, intent?, id?` an. |
 | PUT /projects/{p}/chapter-order | Eigentümer sendet `base_revision, chapters` mit der vollständigen Reihenfolge der aktiven Kapitel. |
 | GET, PUT, DELETE /projects/{p}/chapters/{c} | Lesezugriff, bedingte Änderung oder Eigentümer-Löschung mit `base_revision` als Queryparameter. |
-| POST /projects/{p}/sync | `known: {<chapter-id>: [revision, comments_revision]}`. Liefert den sichtbaren Index inklusive `changed, remove` und für Eigentümer `order_revision`. |
+| POST /projects/{p}/sync | `generation?, known: {<chapter-id>: [revision, comments_revision]}`. Liefert `server, reset, lifecycle` und den sichtbaren Index inklusive `changed, remove`. Für Eigentümer zusätzlich `order_revision`. Bei veralteter Generation sind alle sichtbaren Kapitel als geändert markiert und `reset` ist gesetzt. |
 | GET /projects/{p}/search?q=… | Suche in Titel und Manuskript der lesbaren Kapitel, maximal 50 Treffer. |
 | GET /projects/{p}/chapters/{c}/history?revision=… | Historienindex oder eine konkrete Fassung, mit Bearbeitungsrecht. |
 | POST /projects/{p}/chapters/{c}/history/{revision}/restore | `base_revision, operation`. Kopiert die Fassung als neue Revision. |
@@ -64,9 +83,13 @@ Der Server liefert `200 {"revision":6}` oder `409 {"code":"revision_conflict","r
 | GET, PUT /projects/{p}/board | Sichtbare Notizen und Verbindungen. Eigentümer schreibt einen vollständigen Stand mit `base_revision, notes, links`. |
 | GET /projects/{p}/materials | Liste der für das Konto sichtbaren Materialmetadaten. |
 | GET /projects/{p}/materials/{id} | Binärdatei mit Download-Header. |
-| PUT /projects/{p}/materials/{id} | Eigentümer sendet Binärdaten und `X-Material-Name`. Stabile ID und identische Nutzlast machen den Retry sicher. |
+| PUT /projects/{p}/materials/{id} | Eigentümer sendet Binärdaten und `X-Material-Name`. Neue Datei ohne `base_revision`. Ersatz mit `?base_revision=N`. Inhalt und Metadaten der alten Revision bleiben geschützt erhalten. Die Kapitelzuordnung bleibt bestehen. |
+| DELETE /projects/{p}/materials/{id}?base_revision=N | Bedingte Löschung durch Eigentümer. Aus Listen und Exporten ausgeblendet. |
+| GET /projects/{p}/materials/{id}/revisions, GET /projects/{p}/materials/{id}/revisions/{n} | Nur Eigentümer. Metadaten einschließlich `content_revision` und Binärdaten der erhaltenen Fassungen, auch für gelöschtes Material. |
 | PUT /projects/{p}/materials/{id}/scope | Eigentümer sendet `chapters`. Leere Liste hält Material beim Eigentümer. |
 | POST /projects/import | SCRPT als Rohdaten und UUID in `Idempotency-Key`. Ergebnis `id`; erneute Übertragung desselben Pakets mit gleichem Schlüssel ist idempotent. |
 | GET /projects/{p}/export.scrpt | SCRPT-ZIP mit lesbaren Kapiteln, deren Kommentaren, passenden Storyboard-Notizen und freigegebenen Dateien. |
 
-`400` meldet ungültige Verweise oder Einladungen, `401` ungültige Sitzungen, `403` zu geringe Berechtigungen und `404` nicht sichtbare Ressourcen. `409` steht für Konflikte, `413` für Größenlimits, `415` für unzulässiges Material, `422` für ungültige Eingaben, `429` für Raten- oder Mengenlimits, `503` für vorübergehende Auslastung und `507` für das Speicherkontingent. Für `503` und Netzwerkabbrüche exponentiell mit Jitter erneut versuchen. Fehlerantworten enthalten keine Originaleingaben. Bei verlorener Antwort auf Einladungsannahme lässt sich die Mitgliedschaft mit GET /projects bestätigen.
+Der Server verarbeitet Archive über temporäre Dateien und lädt je Vorgang höchstens einen Anhang auf einmal in den Arbeitsspeicher. Manifest, Einzeldatei, ZIP-Verzeichnis und Summe der entpackten Inhalte sind begrenzt. Ein erfolgreicher Export liegt auch innerhalb der Importgrenzen. Hat eine Notiz einen gelöschten Kapitelverweis, bleibt ihr Inhalt samt Verbindungen im Eigentümerexport. Alle Kapitelbindungen dieser Notiz werden für den Export entfernt und die Notiz bleibt nach dem Import privat. Sind keine Kapitel sichtbar, liefert der Server `409 no_visible_chapters`.
+
+`400` meldet ungültige Verweise oder Einladungen, `401` ungültige Sitzungen, `403` zu geringe Berechtigungen und `404` nicht sichtbare Ressourcen. `409` steht für Konflikte oder Archivstatus, `428` für einen fehlenden Generationsnachweis, `413` für Größenlimits, `415` für unzulässiges Material, `422` für ungültige Eingaben, `429` für Raten- oder Mengenlimits, `503` für vorübergehende Auslastung und `507` für das Speicherkontingent. Für `503` und Netzwerkabbrüche exponentiell mit Jitter erneut versuchen. Fehlerantworten enthalten keine Originaleingaben. Bei verlorener Antwort auf Einladungsannahme lässt sich die Mitgliedschaft mit GET /projects bestätigen.

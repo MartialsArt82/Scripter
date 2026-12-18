@@ -7,6 +7,11 @@ const status = message => { byId('status').textContent = message; };
 async function post(path, body, token) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
+  if (path === 'invites/accept') {
+    const identity = await fetch('/v1/server');
+    if (!identity.ok) throw new Error('Der Server ist vorübergehend nicht erreichbar.');
+    headers['X-Scripter-Generation'] = (await identity.json()).generation;
+  }
   const response = await fetch('/v1/' + path, { method: 'POST', headers, body: JSON.stringify(body) });
   if (!response.ok) {
     const { detail } = await response.json();
@@ -55,7 +60,9 @@ function showInvitation() {
 if (fragment.has('verify')) {
   byId('verify').hidden = false;
   bind(byId('verify'), async () => {
-    await post('auth/verify', { token: fragment.get('verify') });
+    const password = byId('registration-password').value;
+    byId('registration-password').value = '';
+    await post('auth/verify', { token: fragment.get('verify'), password });
     byId('verify').hidden = true;
     showInvitation();
     status('E-Mail bestätigt. Füge deine ursprüngliche Einladung ein und melde dich an.');
@@ -80,8 +87,8 @@ bind(byId('invite'), async event => {
   const credentials = { email: byId('email').value, password: byId('password').value };
   byId('password').value = '';
   if (registering) {
-    await post('auth/register', { ...credentials, name: byId('name').value, invitation: code });
-    status('Prüfe dein E-Mail-Postfach. Öffne anschließend erneut die ursprüngliche Einladung.');
+    await post('auth/register', { email: credentials.email, name: byId('name').value, invitation: code });
+    status('Öffne den Link in deinem E-Mail-Postfach und lege dort dein Passwort fest.');
     return;
   }
   const session = await post('auth/login', credentials);

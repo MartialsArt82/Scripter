@@ -4,17 +4,21 @@ LEVELS = {"none": 0, "read": 1, "comment": 2, "edit": 3}
 ROLES = {"owner": 3, "author": 3, "editor": 2, "reader": 1}
 
 
-def membership(db, project, account, owner=False):
+def membership(db, project, account, owner=False, manage=False):
     row = db.execute(
         """SELECT p.*, m.default_level, CASE WHEN p.owner=? THEN 'owner' ELSE m.role END AS role
            FROM projects p LEFT JOIN members m ON m.project=p.id AND m.account=?
-           WHERE p.id=? AND (p.owner=? OR m.account IS NOT NULL)""",
+           WHERE p.id=? AND p.recovery_locked=0 AND (p.owner=? OR m.account IS NOT NULL)""",
         (account, account, project, account),
     ).fetchone()
     if not row:
         error(404, "not_found")
     if owner and row["role"] != "owner":
         error(403, "owner_required")
+    if row["lifecycle"] == "deleted" and not (manage and row["role"] == "owner"):
+        error(404, "not_found")
+    if db.writable and row["lifecycle"] != "active" and not manage:
+        error(409, "project_read_only")
     return row
 
 

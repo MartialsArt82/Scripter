@@ -9,6 +9,7 @@ Role = Literal["author", "editor", "reader"]
 Level = Literal["none", "read", "comment", "edit"]
 Identifier = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$")]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=180)]
+CHAPTER_HTML_LIMIT = 500000
 
 
 class Input(BaseModel):
@@ -18,7 +19,6 @@ class Input(BaseModel):
 class Registration(Input):
     email: EmailStr
     name: Title
-    password: Password
     invitation: Token | None = None
 
 
@@ -29,6 +29,11 @@ class Login(Input):
 
 class TokenInput(Input):
     token: Token
+
+
+class RegistrationFinish(TokenInput):
+    password: Password
+    name: Title | None = None
 
 
 class EmailInput(Input):
@@ -49,6 +54,8 @@ class Invite(Input):
     role: Role = "reader"
     ttl_hours: int = Field(default=72, ge=1, le=168)
     uses: int = Field(default=1, ge=1, le=20)
+    chapter_scope: Literal["none", "all", "selected"] = "none"
+    chapters: dict[Identifier, Level] = Field(default_factory=dict, max_length=2000)
     initial_access: Level | None = None
 
 
@@ -67,7 +74,7 @@ class Project(Input):
 
 class Chapter(Input):
     title: str = Field(max_length=180)
-    html: str = Field(default="", max_length=500000)
+    html: str = Field(default="", max_length=CHAPTER_HTML_LIMIT)
     goal: int = Field(default=0, ge=0, le=10000000)
     intent: str = Field(default="", max_length=4000)
 
@@ -109,6 +116,7 @@ class CommentEdit(Comment):
 
 class Sync(Input):
     known: dict[Identifier, tuple[int, int]] = Field(default_factory=dict, max_length=2000)
+    generation: Identifier | None = None
 
 
 class Note(Input):
@@ -138,3 +146,36 @@ class Board(Input):
 
 class MaterialScope(Input):
     chapters: list[Identifier] = Field(max_length=100)
+
+
+class ChapterGrant(Input):
+    level: Level | None
+
+
+class BookSettings(Input):
+    font: str | None = Field(default=None, max_length=100)
+    lang: str | None = Field(default=None, max_length=16)
+    trim: str | None = Field(default=None, max_length=40)
+    margins: float | None = Field(default=None, ge=0, le=200)
+    size: float | None = Field(default=None, gt=0, le=100)
+    leading: float | None = Field(default=None, gt=0, le=10)
+    pageNumbers: bool | None = None
+
+
+class ProjectSettings(Input):
+    base_revision: int = Field(ge=1)
+    title: Title | None = None
+    author: str | None = Field(default=None, max_length=180)
+    category: str | None = Field(default=None, max_length=64)
+    accent: str | None = Field(default=None, max_length=64)
+    book: BookSettings | None = None
+
+
+class ProjectArchive(Input):
+    base_revision: int = Field(ge=1)
+    archived: bool
+
+
+class ProjectConfirm(Input):
+    base_revision: int = Field(ge=1)
+    confirm_title: Title

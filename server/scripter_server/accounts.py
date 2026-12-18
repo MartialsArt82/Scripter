@@ -14,13 +14,24 @@ router = APIRouter(prefix="/v1/auth")
 
 def valid_invite(db, token, email):
     row = db.execute(
-        """SELECT * FROM invites WHERE digest=? AND expires>? AND revoked=0
-           AND uses_left>0 AND (email IS NULL OR email=?)""",
+        """SELECT i.* FROM invites i LEFT JOIN projects p ON p.id=i.project
+           WHERE i.digest=? AND i.expires>? AND i.revoked=0 AND i.uses_left>0
+           AND (i.email IS NULL OR i.email=?)
+           AND (i.project IS NULL OR (p.recovery_locked=0 AND p.lifecycle='active'))""",
         (digest(token), now(), email),
     ).fetchone() if token else None
     if not row:
         error(400, "invalid_or_expired_invitation")
     return row
+
+
+def invite_capacity(db, invite, email):
+    held = db.execute(
+        "SELECT count(*) FROM registration_pending WHERE invite=? AND expires>? AND email<>?",
+        (invite["id"], now(), email),
+    ).fetchone()[0]
+    if held >= invite["uses_left"]:
+        error(400, "invalid_or_expired_invitation")
 
 
 def deliver(request, tasks, email, purpose, token):
@@ -41,65 +52,114 @@ def register(data: models.Registration, request: Request, tasks: BackgroundTasks
     rate_limit(request, "register", email, maximum=3)
     settings = request.app.state.settings
     with transaction(settings, write=True) as db:
-        if data.invitation:
-            invite = valid_invite(db, data.invitation, email)
-        elif not settings.public_registration:
+        db.execute("DELETE FROM registration_pending WHERE expires<=?", (now(),))
+        invite = valid_invite(db, data.invitation, email) if data.invitation else None
+        if not invite and not settings.public_registration:
             error(400, "invitation_required")
-        else:
-            invite = None
-        existing = db.execute("SELECT id FROM accounts WHERE email=?", (email,)).fetchone()
-        if existing:
+        existing = db.execute("SELECT id,verified,disabled,recovery_locked FROM accounts WHERE email=?", (email,)).fetchone()
+        if existing and (existing["verified"] or existing["disabled"] or existing["recovery_locked"]):
             return {"status": "accepted"}
-        if db.execute("SELECT count(*) FROM accounts").fetchone()[0] >= 1000:
-            error(429, "account_quota")
-        account = uid()
-        db.execute(
-            "INSERT INTO accounts(id,email,name,password) VALUES(?,?,?,?)",
-            (account, email, data.name, PASSWORD.hash(data.password)),
-        )
-        if invite and invite["project"] is None:
-            db.execute("UPDATE invites SET uses_left=uses_left-1 WHERE id=?", (invite["id"],))
-        if invite and invite["project"] is not None:
-            if invite["registrations"] >= invite["uses_left"]:
-                error(400, "invalid_or_expired_invitation")
-            db.execute("UPDATE invites SET registrations=registrations+1 WHERE id=?", (invite["id"],))
-        token = issue_account_token(db, account, "verify", 86400)
-    # A project invitation still needs explicit acceptance after login.
+        pending = db.execute("SELECT * FROM registration_pending WHERE email=?", (email,)).fetchone()
+        invite_id = invite["id"] if invite else None
+        if pending and pending["invite"] != invite_id:
+            return {"status": "accepted"}
+        if invite:
+            invite_capacity(db, invite, email)
+        if not pending and db.execute("SELECT count(*) FROM registration_pending").fetchone()[0] >= 1000:
+            error(429, "registration_quota")
+        token = secret()
+        if pending:
+            db.execute("UPDATE registration_pending SET digest=? WHERE email=?", (digest(token), email))
+        else:
+            expires = min(now() + 1800, invite["expires"]) if invite else now() + 1800
+            db.execute("INSERT INTO registration_pending VALUES(?,?,?,?,?,NULL)",
+                       (email, digest(token), data.name, invite_id, expires))
     deliver(request, tasks, email, "verify", token)
     return {"status": "accepted"}
 
 
 @router.post("/verify")
-def verify(data: models.TokenInput, request: Request):
+def verify(data: models.RegistrationFinish, request: Request):
     rate_limit(request, "verify")
-    with transaction(request.app.state.settings, write=True) as db:
-        account = account_token(db, data.token, "verify")
-        db.execute("UPDATE accounts SET verified=1 WHERE id=?", (account["id"],))
-        db.execute("DELETE FROM account_tokens WHERE digest=?", (digest(data.token),))
+    settings = request.app.state.settings
+    with transaction(settings, write=True) as db:
+        pending = db.execute(
+            "SELECT * FROM registration_pending WHERE digest=? AND expires>? AND account IS NULL",
+            (digest(data.token), now()),
+        ).fetchone()
+        if not pending:
+            error(400, "invalid_or_expired_token")
+        invite = None
+        if pending["invite"]:
+            invite = db.execute(
+                """SELECT i.* FROM invites i LEFT JOIN projects p ON p.id=i.project
+                   WHERE i.id=? AND i.revoked=0 AND i.expires>? AND i.uses_left>0
+                   AND (i.email IS NULL OR i.email=?)
+                   AND (i.project IS NULL OR (p.recovery_locked=0 AND p.lifecycle='active'))""",
+                (pending["invite"], now(), pending["email"]),
+            ).fetchone()
+            if not invite:
+                error(400, "invalid_or_expired_invitation")
+            invite_capacity(db, invite, pending["email"])
+        elif not settings.public_registration:
+            error(400, "invitation_required")
+
+        existing = db.execute("SELECT * FROM accounts WHERE email=?", (pending["email"],)).fetchone()
+        if existing and (existing["verified"] or existing["disabled"] or existing["recovery_locked"]):
+            error(400, "invalid_or_expired_token")
+        if not existing and db.execute("SELECT count(*) FROM accounts").fetchone()[0] >= 1000:
+            error(429, "account_quota")
+        name, password_hash = data.name or pending["name"], PASSWORD.hash(data.password)
+        if existing:
+            account = existing["id"]
+            db.execute("UPDATE accounts SET name=?,password=?,verified=1,epoch=epoch+1 WHERE id=?", (name, password_hash, account))
+            db.execute("DELETE FROM sessions WHERE account=?", (account,))
+        else:
+            account = uid()
+            db.execute("INSERT INTO accounts(id,email,name,password,verified) VALUES(?,?,?,?,1)",
+                       (account, pending["email"], name, password_hash))
+
+        if invite and invite["project"] is not None:
+            # Keep the seat until consent is explicit, never beyond the original invitation.
+            db.execute("UPDATE registration_pending SET account=?,digest=?,expires=? WHERE email=?",
+                       (account, digest(secret()), min(invite["expires"], now() + 86400), pending["email"]))
+        else:
+            if invite:
+                db.execute("UPDATE invites SET uses_left=uses_left-1 WHERE id=?", (invite["id"],))
+            db.execute("DELETE FROM registration_pending WHERE email=?", (pending["email"],))
     return {"status": "verified"}
-
-
-def send_account_token(data, request, tasks, purpose):
-    email = str(data.email).casefold()
-    rate_limit(request, purpose + "-mail", email, maximum=3)
-    with transaction(request.app.state.settings, write=True) as db:
-        account = db.execute("SELECT * FROM accounts WHERE email=? AND disabled=0", (email,)).fetchone()
-        eligible = account and (account["verified"] == (purpose == "reset"))
-        if eligible:
-            token = issue_account_token(db, account["id"], purpose, 3600 if purpose == "reset" else 86400)
-    if eligible:
-        deliver(request, tasks, email, purpose, token)
-    return {"status": "accepted"}
 
 
 @router.post("/verify/request", status_code=202)
 def resend(data: models.EmailInput, request: Request, tasks: BackgroundTasks):
-    return send_account_token(data, request, tasks, "verify")
+    email = str(data.email).casefold()
+    rate_limit(request, "verify-mail", email, maximum=3)
+    with transaction(request.app.state.settings, write=True) as db:
+        pending = db.execute(
+            "SELECT 1 FROM registration_pending WHERE email=? AND expires>? AND account IS NULL",
+            (email, now()),
+        ).fetchone()
+        if pending:
+            token = secret()
+            db.execute("UPDATE registration_pending SET digest=? WHERE email=?", (digest(token), email))
+    if pending:
+        deliver(request, tasks, email, "verify", token)
+    return {"status": "accepted"}
 
 
 @router.post("/reset/request", status_code=202)
 def request_reset(data: models.EmailInput, request: Request, tasks: BackgroundTasks):
-    return send_account_token(data, request, tasks, "reset")
+    email = str(data.email).casefold()
+    rate_limit(request, "reset-mail", email, maximum=3)
+    with transaction(request.app.state.settings, write=True) as db:
+        account = db.execute(
+            "SELECT id FROM accounts WHERE email=? AND disabled=0 AND verified=1 AND recovery_locked=0", (email,),
+        ).fetchone()
+        if account:
+            token = issue_account_token(db, account["id"], "reset", 3600)
+    if account:
+        deliver(request, tasks, email, "reset", token)
+    return {"status": "accepted"}
 
 
 def replace_password(db, account, password):
@@ -124,13 +184,14 @@ def login(data: models.Login, request: Request):
     settings = request.app.state.settings
     with transaction(settings) as db:
         account = db.execute("SELECT * FROM accounts WHERE email=?", (email,)).fetchone()
-    valid = match_password(account["password"] if account else DUMMY, data.password)
-    if not valid or not account or not account["verified"] or account["disabled"]:
+    eligible = account and account["verified"] and not account["disabled"] and not account["recovery_locked"]
+    valid = match_password(account["password"] if eligible else DUMMY, data.password)
+    if not valid or not account or not account["verified"] or account["disabled"] or account["recovery_locked"]:
         error(401, "invalid_credentials")
     token, expires = secret(), now() + 30 * 86400
     with transaction(settings, write=True) as db:
         latest = db.execute("SELECT * FROM accounts WHERE id=?", (account["id"],)).fetchone()
-        if latest["epoch"] != account["epoch"] or latest["disabled"] or not latest["verified"]:
+        if latest["epoch"] != account["epoch"] or latest["disabled"] or not latest["verified"] or latest["recovery_locked"]:
             error(401, "invalid_credentials")
         db.execute("DELETE FROM sessions WHERE account=? AND expires<=?", (account["id"], now()))
         db.execute(

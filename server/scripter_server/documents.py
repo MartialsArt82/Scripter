@@ -6,6 +6,7 @@ from html.parser import HTMLParser
 
 import nh3
 
+from .models import CHAPTER_HTML_LIMIT
 from .security import error
 
 FORMATTING = re.compile(
@@ -92,6 +93,8 @@ def search_text(markup):
 def chapter_payload(chapter):
     data = chapter.model_dump(include={"title", "html", "goal", "intent"})
     data["html"] = clean_html(data["html"])
+    if len(data["html"]) > CHAPTER_HTML_LIMIT:
+        error(413, "chapter_html_limit")
     return data
 
 
@@ -106,7 +109,9 @@ def quota(db, settings, project, extra):
         (SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM notes WHERE project=:p) +
         (SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM note_links WHERE project=:p) +
         (SELECT coalesce(sum(coalesce(length(content),0)+length(CAST(payload AS BLOB))),0)
-         FROM materials WHERE project=:p)""",
+         FROM materials WHERE project=:p) +
+        (SELECT coalesce(sum(coalesce(length(content),0)+length(CAST(payload AS BLOB))),0)
+         FROM material_history WHERE project=:p)""",
         {"p": project},
     ).fetchone()[0]
     if used + extra > settings.project_limit:

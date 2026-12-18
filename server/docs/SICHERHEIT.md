@@ -1,0 +1,20 @@
+# Sicherheitsmodell und Betriebsgrenzen
+
+## Registrierung und Konten
+
+Der Start einer Registrierung akzeptiert kein Passwort und legt kein aktives Konto an. Der Abschluss verlangt gleichzeitig den einmaligen E-Mail-Code und das neu gewählte Passwort. Dadurch kann eine außenstehende Person durch Vormerken einer fremden Adresse kein später aktiviertes Passwort vorgeben. Vorläufige Anzeigenamen lassen sich beim Abschluss ersetzen. Argon2id und zufällige Salts schützen Passwort-Hashes. Der Server speichert Sitzungs-, Einladungs- und E-Mail-Tokens als Hashes, prüft Ablauf und Widerruf und schreibt keine Linkinhalte ins Zugriffsprotokoll. Passwortänderung, administrative Sperre und Restore widerrufen betroffene Sitzungen. SMTP-Links verwenden URL-Fragmente und der Browser entfernt sie nach dem Laden aus der Adressleiste.
+
+Die Vormerkung belegt einen Platz bis zu 30 Minuten. Eine bestätigte Projektvormerkung bleibt höchstens 24 Stunden beziehungsweise bis zum Ablauf des Links bestehen. Rotation und Widerruf beenden auch Vormerkungen. Eine Projektmitgliedschaft entsteht erst durch ausdrückliche Annahme mit einer aktiven Sitzung. Neue Mitglieder erhalten standardmäßig keinen Kapitelzugriff.
+
+## Restore und Autorisierung
+
+Ein Snapshot konserviert zwangsläufig frühere Rechte. Der Wiederherstellungsmodus löscht alle Sitzungen, Reset- und Bestätigungstokens, Registrierungsvormerkungen, Einladungen und aktiven Mitgliedschaften mit ihren Einzelrechten. Das historische Passwort wird durch einen nicht nutzbaren Platzhalter ersetzt. Alle gespeicherten Konten und Projekte werden gesperrt. Aktuelle Kontosperren, Mitgliedsentfernungen und Projektlöschungen bleiben berücksichtigt, wenn die bisherige Datenbank vorhanden ist. Die administrative Prüfung umfasst Kontoinhaberschaft mit neuem Passwort und eine separate, zunächst archivierte Projektfreigabe. Mitgliedszugriff wird nach Prüfung neu erteilt.
+
+Die API autorisiert Ressourcenzugriffe inklusive Suche, Kommentare, Exporte, Historie, Storyboard und Materialien bei jeder Anfrage. Ein gelöschtes Projekt ist für Mitglieder unsichtbar und bleibt zur Wiederherstellung erhalten. Eine gelöschte oder ersetzte Materialdatei bleibt über Eigentümer-Historie geschützt. Neue Generationen können alte Revisionsnummern wiederverwenden. Deshalb sperrt ein eigener Generationsnachweis verspätete Schreibversuche. Bereits heruntergeladene Kopien lassen sich aus fremden Geräten nicht zuverlässig zurückrufen.
+
+## Ressourcen und Netz
+
+- Der globale Zähler und das Budget für den beobachteten Socket-Peer werden vor dem kontobezogenen Zähler geprüft. Bei ausgeschöpftem Peer- oder Globalbudget entstehen aus wechselnden Adressen keine neuen Identitätszeilen. Ein Zeilenlimit begrenzt auch kombinierte Quellen. Die API entfernt abgelaufene Zähler indiziert bei Anfragen. Standardmäßig gelten 60 Versuche je Authentifizierungsaktion und Peer sowie 1.200 global pro 15-Minuten-Fenster, mit einzelnen abweichenden Grenzen wie 100 für Einladungsannahmen. Ein Node64-Peer teilt sein Budget für seine Clients. Die API vertraut keiner vom Client angegebenen IP.
+- JSON-Größen, Materialtypen, Manifest, ZIP-Zentralverzeichnis, entpackte Summe, Projekt und Datenbank setzen getrennte obere Grenzen. Die ZIP-Datei bleibt in einer temporären, nicht öffentlich zugänglichen Datei. Unzulässige Pfade, Dateitypen und Verweise werden abgewiesen. HTML wird serverseitig bereinigt. Der Browser-Fallback beschränkt Ausführung und Ressourcen auf seine eigene Origin.
+- Die API hört auf dem privaten Container-Port 8081 und veröffentlicht keinen Host-Port. Der Wartungscontainer läuft ohne Netzwerk. Das Backup-Verzeichnis wird nur dort eingehängt. SQLite-Sicherungen enthalten vertrauliche Inhalte und sind auf einem getrennten, verschlüsselten Medium abzulegen.
+- Eine Quarantäne setzt voraus, dass Betreiber die richtige, vertrauenswürdige Sicherung und den richtigen Datenpfad wählen. Offizielle Freigaben brauchen ein gültiges Zertifikat des HTTPS-Einstiegs. Das Ressourcenverhalten der konkreten Kombination aus SLAPP, Node64 und Scripter ist auf dem physischen Pi separat zu testen.
