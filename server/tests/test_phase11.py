@@ -87,7 +87,7 @@ def review_args(project, email):
 
 
 def test_restore_holds_access_and_rejects_stale_offline_retries(tmp_path):
-    settings = Settings(data=tmp_path / "live")
+    settings = Settings(data=tmp_path / "live", public_registration=True)
     sent = []
     snapshot = tmp_path / "snapshot.sqlite3"
     with TestClient(create_app(settings, lambda _, *mail: sent.append(mail))) as client:
@@ -100,9 +100,14 @@ def test_restore_holds_access_and_rejects_stale_offline_retries(tmp_path):
             before.invite(project, owner["token"], member["token"], "reader")
         invite = before.post(root + "/invites", {}, owner["token"], 201)["link"].split("=")[-1]
         backup(settings, snapshot)
+        newer = before.account("recover-newly-disabled")
+        newly_removed = before.account("recover-newly-removed")
+        before.invite(project, owner["token"], newly_removed["token"], "reader")
         before.request("DELETE", root + "/members/" + former["id"], owner["token"])
+        before.request("DELETE", root + "/members/" + newly_removed["id"], owner["token"])
         with transaction(settings, write=True) as db:
-            administer(db, settings, Namespace(command="disable-user", email=disabled["email"]), None)
+            for user in (disabled, newer):
+                administer(db, settings, Namespace(command="disable-user", email=user["email"]), None)
         before.change(path, owner["token"], 1, "Newer live chapter")
         before.change(path, owner["token"], 1, "Preserved offline conflict", 409)
         before.post("/auth/password", {"current": PASSWORD, "password": OTHER}, owner["token"])
@@ -110,25 +115,30 @@ def test_restore_holds_access_and_rejects_stale_offline_retries(tmp_path):
     with sqlite3.connect(prior) as db:
         assert "Newer live chapter" in db.execute("SELECT payload FROM chapters WHERE id=?", (chapter,)).fetchone()[0]
         assert "Preserved offline conflict" in db.execute("SELECT payload FROM conflicts").fetchone()[0]
-    with TestClient(create_app(settings)) as client:
-        s = Scenario(client, settings, [])
+    recovered_mail = []
+    with TestClient(create_app(settings, lambda _, *mail: recovered_mail.append(mail))) as client:
+        s = Scenario(client, settings, recovered_mail)
         assert s.server["id"] == before.server["id"]
         assert s.server["generation"] != before.server["generation"]
         assert s.server["restored_at"]
         s.request("GET", "/auth/me", former["token"], 401)
         s.login(owner["email"], status=401)
         s.login(owner["email"], OTHER, status=401)
+        registration_start(s, newer["email"], None)
+        assert not recovered_mail
         with transaction(settings, write=True) as db:
             assert db.execute("SELECT count(*) FROM invites").fetchone()[0] == 0
             assert db.execute("SELECT count(*) FROM members").fetchone()[0] == 0
             with pytest.raises(ValueError):
                 administer(db, settings, review_args(project, owner["email"]), None)
-            with pytest.raises(ValueError):
-                administer(db, settings, Namespace(command="recover-user", email=disabled["email"]), OTHER)
-            for user in (owner, former):
+            for user in (disabled, newer):
+                with pytest.raises(ValueError, match="weiterhin gesperrt"):
+                    administer(db, settings, Namespace(command="recover-user", email=user["email"]), OTHER)
+            for user in (owner, former, newly_removed):
                 administer(db, settings, Namespace(command="recover-user", email=user["email"]), OTHER)
         owner_token = s.login(owner["email"], OTHER)["token"]
         former_token = s.login(former["email"], OTHER)["token"]
+        newly_removed_token = s.login(newly_removed["email"], OTHER)["token"]
         s.request("GET", path, owner_token, 404)
         with transaction(settings, write=True) as db:
             administer(db, settings, review_args(project, owner["email"]), None)
@@ -136,6 +146,8 @@ def test_restore_holds_access_and_rejects_stale_offline_retries(tmp_path):
         assert s.request("GET", root, owner_token).json()["lifecycle"] == "archived"
         s.request("PUT", root + "/archive", owner_token, json={"base_revision": 1, "archived": False})
         s.post("/invites/accept", {"token": invite}, former_token, 400)
+        broad_invite = s.post(root + "/invites", {"chapter_scope": "all"}, owner_token, 201)["link"].split("=")[-1]
+        s.post("/invites/accept", {"token": broad_invite}, newly_removed_token, 403)
         queued_draft = {"base_revision": 1, "title": "Local draft kept by client", "operation": identifier()}
         no_generation = client.put("/v1" + path, headers=bearer(owner_token), json=queued_draft)
         assert no_generation.status_code == 428
@@ -165,6 +177,30 @@ def test_v1_snapshot_migrates_on_copy(tmp_path):
         s.login("old@example.com", status=401)
 
 
+def test_backup_requires_an_existing_database(tmp_path):
+    settings = Settings(data=tmp_path / "uninitialized")
+    target = tmp_path / "snapshot.sqlite3"
+    with pytest.raises(FileNotFoundError):
+        backup(settings, target)
+    assert not settings.database.exists()
+    assert not target.exists()
+
+
+def test_restore_refuses_snapshot_of_another_server(tmp_path):
+    live = Settings(data=tmp_path / "live")
+    other = Settings(data=tmp_path / "other")
+    with TestClient(create_app(live)) as client:
+        identity = client.get("/v1/server").json()
+    source = tmp_path / "other.sqlite3"
+    with TestClient(create_app(other)):
+        backup(other, source)
+    with pytest.raises(ValueError, match="another Scripter server"):
+        restore(live, source)
+    assert set(tmp_path.glob("*.sqlite3")) == {source}
+    with TestClient(create_app(live)) as client:
+        assert client.get("/v1/server").json() == identity
+
+
 def test_deleted_chapter_notes_roundtrip_without_disclosure(scenario):
     s = scenario
     owner, reader = (s.account(name)["token"] for name in ("board-owner", "board-reader"))
@@ -192,6 +228,52 @@ def test_deleted_chapter_notes_roundtrip_without_disclosure(scenario):
                          headers={"Idempotency-Key": identifier()}).json()["id"]
     s.invite(imported, owner, reader, "reader")
     assert [note["id"] for note in s.request("GET", f"/projects/{imported}/board", reader).json()["notes"]] == [public]
+
+
+def test_owner_can_edit_board_without_losing_deleted_chapter_protection(scenario):
+    s = scenario
+    owner, reader = (s.account(name)["token"] for name in ("board-editor", "board-viewer"))
+    project, live, retired = s.project(owner)
+    root = f"/projects/{project}"
+    board = root + "/board"
+    note = {"id": identifier(), "title": "Synthetic", "chapters": [live, retired]}
+    s.invite(project, owner, reader, "reader")
+    s.request("PUT", board, owner, json={"base_revision": 0, "notes": [note]})
+    s.request("DELETE", root + f"/chapters/{retired}?base_revision=1", owner)
+    changed = note | {"body": "Additional planning"}
+    s.request("PUT", board, owner, json={"base_revision": 1, "notes": [changed]})
+    conflict = s.request("PUT", board, owner, 409, json={
+        "base_revision": 2, "notes": [changed | {"chapters": [live]}],
+    })
+    assert conflict.json()["detail"] == "board_deleted_reference"
+    s.request("PUT", board, owner, 400, json={
+        "base_revision": 2, "notes": [changed, {"id": identifier(), "chapters": [retired]}],
+    })
+    visible = s.request("GET", board, owner).json()
+    assert visible["revision"] == 2 and visible["notes"][0]["body"] == "Additional planning"
+    assert s.request("GET", board, reader).json() == {"notes": [], "links": []}
+
+
+def test_archive_rejects_malformed_collections_without_partial_import(scenario):
+    s = scenario
+    owner = s.account("import-structures")["token"]
+    _, original = make_archive()
+    chapter = original["chapters"][0]
+    comment = chapter["comments"][0]
+    document = original | {"assets": []}
+    cases = (
+        (document | {"assets": {}}, 422),
+        (document | {"settings": {"margins": float("inf")}}, 422),
+        (document | {"chapters": [chapter | {"comments": [comment | {"replies": "a reply"}]}]}, 422),
+        (document | {"chapters": [chapter | {"comments": [comment | {"replies": ["A"] * 1000}]}]}, 413),
+    )
+    for manifest, status in cases:
+        output = BytesIO()
+        with ZipFile(output, "w") as archive:
+            archive.writestr("roman.json", json.dumps(manifest))
+        s.request("POST", "/projects/import", owner, status, content=output.getvalue(),
+                  headers={"Idempotency-Key": identifier()})
+    assert s.request("GET", "/projects", owner).json() == []
 
 
 def test_streamed_scrpt_limits_are_shared_by_import_and_export(tmp_path, monkeypatch):

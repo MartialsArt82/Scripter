@@ -4,11 +4,13 @@ import re
 import stat
 from contextlib import asynccontextmanager
 from hashlib import sha256
+from math import isfinite
 from pathlib import PurePosixPath
 from shutil import copyfileobj
 from struct import unpack as unpack_zip
 from tempfile import TemporaryFile
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zlib import error as ZlibError
 
 from fastapi import APIRouter, Header, Request, Response
 from fastapi.responses import StreamingResponse
@@ -17,7 +19,7 @@ from starlette.requests import ClientDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from . import models
-from .collaboration import board_view, insert_board, insert_comment
+from .collaboration import COMMENT_LIMIT, board_view, insert_board, insert_comment
 from .documents import ID, chapter_payload, dump, image_matches, quota, unpack
 from .policy import check_dependencies, membership, readable_chapters
 from .projects import add_chapter, add_project, config
@@ -273,6 +275,12 @@ def parse_package(archive, settings):
             raise ValueError("Duplicate JSON key")
         return result
 
+    def finite_number(value):
+        parsed = float(value)
+        if not isfinite(parsed):
+            raise ValueError("Non-finite JSON number")
+        return parsed
+
     try:
         entries, total = {}, 0
         if len(archive.infolist()) > MAX_ZIP_ENTRIES:
@@ -299,11 +307,12 @@ def parse_package(archive, settings):
             entries[name] = entry
         if "roman.json" not in entries:
             error(422, "invalid_archive")
-        document = json.loads(archive.read("roman.json"), object_pairs_hook=unique_keys)
-        if document["version"] != 1 or not 1 <= len(document["chapters"]) <= 2000 or len(document["assets"]) > 1000:
+        document = json.loads(archive.read("roman.json"), object_pairs_hook=unique_keys,
+                              parse_constant=finite_number, parse_float=finite_number)
+        if document["version"] != 1 or not archive_list(document, "chapters", 2000):
             error(422, "unsupported_project")
         media, expected, seen = [], set(), set()
-        for item in document["assets"]:
+        for item in archive_list(document, "assets", 1000):
             identifier = item["id"]
             if identifier in seen:
                 error(422, "duplicate_material_id")
@@ -318,8 +327,17 @@ def parse_package(archive, settings):
         if set(entries) - {"roman.json", "Material/"} != expected:
             error(422, "unreferenced_material")
         return document, media
-    except (BadZipFile, RuntimeError, TypeError, KeyError, ValueError, UnicodeError, RecursionError, AttributeError):
+    except (BadZipFile, ZlibError, RuntimeError, TypeError, KeyError, ValueError, UnicodeError, RecursionError, AttributeError):
         error(422, "invalid_archive")
+
+
+def archive_list(document, key, limit, required=True):
+    items = document[key] if required else document.get(key, [])
+    if not isinstance(items, list):
+        error(422, "invalid_archive")
+    if len(items) > limit:
+        error(413, "archive_collection_limit")
+    return items
 
 
 def import_project(db, settings, account, document, media, archive):
@@ -340,22 +358,24 @@ def import_project(db, settings, account, document, media, archive):
                                  goal=chapter.get("goal") or 0, intent=chapter.get("intent") or "")
         add_chapter(db, project, chapter_id, position, chapter_payload(payload), account["id"])
         comment_ids = set()
-        for item in chapter.get("comments", []):
+        comments = archive_list(chapter, "comments", COMMENT_LIMIT, required=False)
+        remaining_replies = COMMENT_LIMIT - len(comments)
+        for item in comments:
             comment_id = item["id"]
             if not ID.fullmatch(comment_id) or comment_id in comment_ids:
                 error(422, "invalid_comment_id")
             comment_ids.add(comment_id)
             value = models.Comment.model_validate({key: item[key] for key in ("body", "quote", "color", "resolved") if key in item})
             insert_comment(db, project, chapter_id, comment_id, None, account["id"], account["name"], value.model_dump(), now())
-            for reply in item.get("replies", []):
+            replies = archive_list(item, "replies", remaining_replies, required=False)
+            remaining_replies -= len(replies)
+            for reply in replies:
                 reply_value = models.Comment(body=reply).model_dump()
                 insert_comment(db, project, chapter_id, uid(), comment_id, account["id"], account["name"], reply_value, now())
         if comment_ids:
             db.execute("UPDATE chapters SET comments_revision=1 WHERE project=? AND id=?", (project, chapter_id))
-    notes = [models.Note.model_validate(item) for item in document.get("storyboard", [])]
-    links = [models.Link.model_validate(item) for item in document.get("storyLinks", [])]
-    if len(notes) > 500 or len(links) > 1500:
-        error(413, "board_limit")
+    notes = [models.Note.model_validate(item) for item in archive_list(document, "storyboard", 500, required=False)]
+    links = [models.Link.model_validate(item) for item in archive_list(document, "storyLinks", 1500, required=False)]
     insert_board(db, project, notes, links)
     for item, name in media:
         content = archive.read(name) if name else None
@@ -390,7 +410,7 @@ def save_scrpt(request, operation, stream, fingerprint):
             project = import_project(db, settings, account, document, media, archive)
             db.execute("INSERT INTO imports VALUES(?,?,?,?)", (account["id"], operation, fingerprint, project))
             return {"id": project}
-    except (BadZipFile, ValidationError, TypeError, KeyError, ValueError, AttributeError, RecursionError, RuntimeError):
+    except (BadZipFile, ZlibError, ValidationError, TypeError, KeyError, ValueError, AttributeError, RecursionError, RuntimeError):
         error(422, "invalid_project")
 
 
@@ -449,7 +469,10 @@ def projected_chapter_size(chapter):
         error(413, "chapter_html_limit")
     payload = models.Chapter.model_validate({key: value for key, value in chapter.items() if key not in {"id", "comments"}})
     total = 2 * len(dump(chapter_payload(payload)).encode())
-    for item in chapter.get("comments", []):
+    comments = chapter.get("comments", [])
+    if len(comments) + sum(len(item["replies"]) for item in comments) > COMMENT_LIMIT:
+        error(413, "archive_collection_limit")
+    for item in comments:
         comment = models.Comment.model_validate({key: item[key] for key in ("body", "quote", "color", "resolved")})
         total += len(dump(comment.model_dump()).encode())
         for reply in item["replies"]:

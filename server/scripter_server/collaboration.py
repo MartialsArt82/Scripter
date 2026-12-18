@@ -2,11 +2,12 @@ from fastapi import APIRouter, Request, Response
 
 from . import models
 from .documents import dump, quota, unpack
-from .policy import chapter_access, check_dependencies, membership, readable_chapters
+from .policy import chapter_access, membership, readable_chapters
 from .projects import config
 from .security import authorized, error, now
 
 router = APIRouter(prefix="/v1")
+COMMENT_LIMIT = 1000
 
 
 def comment_json(row):
@@ -54,7 +55,7 @@ def add_comment(project: models.Identifier, chapter: models.Identifier, data: mo
             target = db.execute(query, (project, chapter, parent)).fetchone()
             if not target or target["parent"] or target["deleted"]:
                 error(404, "not_found")
-        if db.execute("SELECT count(*) FROM comments WHERE project=? AND chapter=?", (project, chapter)).fetchone()[0] >= 1000:
+        if db.execute("SELECT count(*) FROM comments WHERE project=? AND chapter=?", (project, chapter)).fetchone()[0] >= COMMENT_LIMIT:
             error(429, "comment_quota")
         quota(db, config(request), project, len(dump(payload).encode()))
         insert_comment(db, project, chapter, identifier, parent, account["id"], account["name"], payload, now())
@@ -136,11 +137,22 @@ def read_board(project: models.Identifier, request: Request):
         return view
 
 
-def insert_board(db, project, notes, links):
+def insert_board(db, project, notes, links, previous_notes=None):
     note_ids = {item.id for item in notes}
     if len(note_ids) != len(notes) or len({item.id for item in links}) != len(links):
         error(400, "duplicate_board_id")
-    check_dependencies(db, project, (chapter for note in notes for chapter in note.chapters))
+    chapters = {row["id"]: row["deleted"] for row in db.execute(
+        "SELECT id,deleted FROM chapters WHERE project=?", (project,))}
+    for note in notes:
+        dependencies = set(note.chapters)
+        if dependencies - chapters.keys():
+            error(400, "invalid_chapter_reference")
+        previous = previous_notes.get(note.id, ()) if previous_notes is not None else ()
+        retired = {chapter for chapter in previous if chapters.get(chapter)}
+        if retired - dependencies:
+            error(409, "board_deleted_reference")
+        if any(chapters[chapter] and chapter not in retired for chapter in dependencies):
+            error(400, "invalid_chapter_reference")
     for note in notes:
         db.execute("INSERT INTO notes VALUES(?,?,?)", (project, note.id, dump(note.model_dump())))
     for link in links:
@@ -156,8 +168,10 @@ def write_board(project: models.Identifier, data: models.Board, request: Request
         member = membership(db, project, account["id"], owner=True)
         if member["board_revision"] != data.base_revision:
             error(409, "board_revision_conflict")
+        previous_notes = {row["id"]: unpack(row)["chapters"] for row in db.execute(
+            "SELECT id,payload FROM notes WHERE project=?", (project,))}
         db.execute("DELETE FROM notes WHERE project=?", (project,))
-        insert_board(db, project, data.notes, data.links)
+        insert_board(db, project, data.notes, data.links, previous_notes)
         quota(db, config(request), project, 0)
         db.execute("UPDATE projects SET board_revision=board_revision+1 WHERE id=?", (project,))
     return {"revision": data.base_revision + 1}

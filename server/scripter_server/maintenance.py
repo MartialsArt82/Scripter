@@ -73,8 +73,10 @@ def backup(settings, destination):
     destination = Path(destination).absolute()
     if destination.exists() or destination.parent.resolve().is_relative_to(settings.data.resolve()):
         raise FileExistsError("Choose a new backup file outside the API data directory")
-    with data_lock(settings), closing(connect(settings)) as db:
-        temp = snapshot_copy(db, destination)
+    with data_lock(settings):
+        source = settings.database.resolve(strict=True)
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db:
+            temp = snapshot_copy(db, destination)
         try:
             os.link(temp, destination)
             fsync_directory(destination.parent)
@@ -82,7 +84,7 @@ def backup(settings, destination):
             temp.unlink(missing_ok=True)
 
 
-def quarantine(target, current_id, disabled_emails, removed, deleted_projects):
+def quarantine(target, current_id, disabled_accounts, removed, deleted_projects):
     legacy = target.execute("PRAGMA user_version").fetchone()[0] == 1
     upgrade_schema(target)
     restored_id = target.execute("SELECT id FROM server_identity WHERE singleton=1").fetchone()[0]
@@ -96,13 +98,23 @@ def quarantine(target, current_id, disabled_emails, removed, deleted_projects):
         target.execute("DELETE FROM " + table)
     target.execute("INSERT OR IGNORE INTO removed_members SELECT project,account FROM members")
     target.executemany(
+        """INSERT INTO accounts(id,email,name,password,verified,recovery_locked)
+           SELECT ?,?,?,?,0,1 WHERE EXISTS (SELECT 1 FROM projects WHERE id=?)
+           ON CONFLICT(email) DO NOTHING""",
+        ((identifier, email, name, DUMMY, project) for project, identifier, email, name in removed),
+    )
+    target.executemany(
         """INSERT OR IGNORE INTO removed_members
            SELECT p.id,a.id FROM projects p JOIN accounts a ON a.email=? WHERE p.id=?""",
-        ((email, project) for project, email in removed),
+        ((email, project) for project, _, email, _ in removed),
     )
     target.execute("DELETE FROM members")
     target.execute("UPDATE accounts SET epoch=epoch+1,password=?,recovery_locked=1", (DUMMY,))
-    target.executemany("UPDATE accounts SET disabled=1 WHERE email=?", ((email,) for email in disabled_emails))
+    target.executemany(
+        """INSERT INTO accounts(id,email,name,password,verified,disabled,recovery_locked) VALUES(?,?,?,?,0,1,1)
+           ON CONFLICT(email) DO UPDATE SET disabled=1""",
+        ((identifier, email, name, DUMMY) for identifier, email, name in disabled_accounts),
+    )
     target.execute("UPDATE projects SET recovery_locked=1")
     target.executemany("UPDATE projects SET lifecycle='deleted' WHERE id=?", ((project,) for project in deleted_projects))
 
@@ -115,9 +127,11 @@ def restore(settings, source, previous=None):
         raise ValueError("Snapshot exceeds the configured database limit")
     with data_lock(settings, exclusive=True), closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db:
         validate_snapshot(db, allow_legacy=True)
-        current_id, disabled_emails, removed, deleted_projects = None, [], [], []
+        current_id, disabled_accounts, removed, deleted_projects = None, [], [], []
         prior = None
         if settings.database.exists():
+            if source.samefile(settings.database):
+                raise ValueError("Specify a separate backup file")
             prior = Path(previous) if previous else source.parent / f"before-restore-{uuid4()}.sqlite3"
             prior = prior.absolute()
             if prior.exists() or prior.parent.resolve().is_relative_to(settings.data.resolve()):
@@ -127,9 +141,13 @@ def restore(settings, source, previous=None):
                 if current_version >= 2:
                     current_id = existing.execute("SELECT id FROM server_identity WHERE singleton=1").fetchone()[0]
                     deleted_projects = [row[0] for row in existing.execute("SELECT id FROM projects WHERE lifecycle='deleted'")]
-                disabled_emails = [row[0] for row in existing.execute("SELECT email FROM accounts WHERE disabled=1")]
+                    if db.execute("PRAGMA user_version").fetchone()[0] >= 2:
+                        source_id = db.execute("SELECT id FROM server_identity WHERE singleton=1").fetchone()
+                        if not source_id or current_id != source_id[0]:
+                            raise ValueError("Snapshot belongs to another Scripter server")
+                disabled_accounts = [tuple(row) for row in existing.execute("SELECT id,email,name FROM accounts WHERE disabled=1")]
                 removed = [tuple(row) for row in existing.execute(
-                    "SELECT r.project,a.email FROM removed_members r JOIN accounts a ON a.id=r.account")]
+                    "SELECT r.project,a.id,a.email,a.name FROM removed_members r JOIN accounts a ON a.id=r.account")]
                 saved = snapshot_copy(existing, prior, allow_legacy=True)
                 try:
                     os.link(saved, prior)
@@ -138,7 +156,7 @@ def restore(settings, source, previous=None):
                     saved.unlink(missing_ok=True)
         temp = snapshot_copy(
             db, settings.database,
-            transform=lambda target: quarantine(target, current_id, disabled_emails, removed, deleted_projects),
+            transform=lambda target: quarantine(target, current_id, disabled_accounts, removed, deleted_projects),
             allow_legacy=True,
         )
         try:

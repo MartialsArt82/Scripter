@@ -57,7 +57,7 @@ docker compose run --rm --no-deps maintenance python -m scripter_server.cli revo
 
 ## Backup, Restore und Aufbewahrung
 
-- `sh scripts/backup.sh` erzeugt einen konsistenten SQLite-Snapshot mit Materialdateien. Die Dateirechte sind 0600. Das Skript führt danach `prune` aus. Nur der netzlose Wartungscontainer mountet das Sicherungsverzeichnis. Der laufende API-Container kann weder Sicherungen lesen noch überschreiben.
+- `sh scripts/backup.sh` erzeugt einen konsistenten SQLite-Snapshot mit Materialdateien. Die Quelldatenbank wird schreibgeschützt geöffnet und muss bereits vorhanden sein. Die Dateirechte des Snapshots sind 0600. Das Skript führt danach `prune` aus. Nur der netzlose Wartungscontainer mountet das Sicherungsverzeichnis. Der laufende API-Container kann weder Sicherungen lesen noch überschreiben.
 - Für den Betrieb kommen beispielsweise 14 tägliche und vier wöchentliche Sicherungen auf separatem verschlüsseltem Speicher infrage. Halte mindestens eine Kopie außerhalb des Pi vor. Snapshots enthalten personenbezogene und vertrauliche Projektdaten. Bestimme das tatsächliche Zeitfenster und prüfe Restore regelmäßig mit Testdaten. Die Skripte richten keinen Timer ein.
 - Lege vor dem Restore eine aktuelle, separat aufbewahrte Sicherung an. Nach ausdrücklicher Bestätigung kannst du eine geprüfte Scripter-Datei laden.
 
@@ -65,7 +65,7 @@ docker compose run --rm --no-deps maintenance python -m scripter_server.cli revo
   sh scripts/restore.sh --replace scripter-YYYYMMDDTHHMMSSZ.sqlite3
   ```
 
-  Das Skript stoppt ausschließlich die Scripter-API. Der Wartungsprozess prüft Schema und SQLite-Integrität, schreibt den bisherigen Stand in eine separate `before-restore-…`-Datei und ersetzt die Live-Datenbank atomar. Dabei wechseln die Synchronisationsgeneration und der Zugriffsstatus. Die API startet nach Erfolg mit wiederhergestellten Konten und Projekten in Quarantäne. Bei Fehlschlag bleibt die API für die Diagnose gestoppt.
+  Das Skript stoppt ausschließlich die Scripter-API. Der Wartungsprozess prüft Schema, SQLite-Integrität und bei vorhandener Server-ID deren Übereinstimmung. Anschließend schreibt er den bisherigen Stand in eine separate `before-restore-…`-Datei und ersetzt die Live-Datenbank atomar. Dabei wechseln die Synchronisationsgeneration und der Zugriffsstatus. Die API startet nach Erfolg mit wiederhergestellten Konten und Projekten in Quarantäne. Bei Fehlschlag bleibt die API für die Diagnose gestoppt.
 
 ## Administrative Freigabe nach Restore
 
