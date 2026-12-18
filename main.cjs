@@ -300,7 +300,9 @@ async function setupWhisper() {
       }
       if (!created) throw new Error(t("Python 3.12 mit venv wurde nicht gefunden. Siehe Installationsanleitung."));
     }
-    await run(voicePython(), ['-m','pip','install','--disable-pip-version-check','faster-whisper==1.2.1','av==16.1.0']);
+    const pip = ['-m', 'pip', 'install', '--disable-pip-version-check'];
+    await run(voicePython(), [...pip, '--only-binary=:all:', 'pip==26.3.1']);
+    await run(voicePython(), [...pip, 'faster-whisper==1.2.1', 'av==16.1.0', 'filelock==4.6.2']);
     await run(voicePython(), ['-c','from faster_whisper.utils import download_model; import sys; download_model("base", output_dir=sys.argv[1])', path.join(voiceDir(), 'modell')], { env: { ...process.env, HF_HUB_DISABLE_XET: '1', HF_HOME: path.join(voiceDir(), 'cache') } });
     atomic(path.join(voiceDir(), 'bereit.json'), JSON.stringify({ model: 'base' }));
     return true;
