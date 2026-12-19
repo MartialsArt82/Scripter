@@ -18,7 +18,7 @@ if [[ -n "${SCRIPTER_ANDROID_KEYSTORE_B64:-}" && -n "${SCRIPTER_ANDROID_KEY_PASS
   bash tools/android-sign.sh "$scratch/unsigned.apk" "$scratch/$filename"
 else
   # A signed public binary can be provided without giving the runner the private key.
-  apk_ref="refs/heads/codex/scripter-apk-$version"
+  apk_ref="${SCRIPTER_ANDROID_APK_REF:-refs/heads/codex/scripter-apk-$version}"
   git -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "$apk_ref"
   git show "FETCH_HEAD:$filename" > "$scratch/$filename"
 fi

@@ -25,6 +25,8 @@ Unter Linux benötigt der Kapiteldruck aus dem Quellcode das GTK- und Poppler-Hi
 
 Unter [Actions → Scripter Phase 3](https://github.com/MartialsArt82/Scripter/actions/workflows/scripter-phase3.yml?query=branch%3Acodex%2Fserver-sync-phase2) findest du das Fedora-/Nobara-RPM für x86_64. Öffne den neuesten Lauf mit erfolgreichem RPM-Build und lade unter **Artifacts** das ZIP **Scripter-Online-Fedora-Nobara-x86_64** herunter. Melde dich dafür bei GitHub an. Entpacke das ZIP und führe im entpackten Ordner `sha256sum -c SHA256SUMS.txt` und anschließend `sudo dnf install ./scripter-*-*.x86_64.rpm` aus. Das Paket aktualisiert eine vorhandene Scripter-Installation. GitHub bewahrt den Download 90 Tage auf.
 
+Für Android lade unter **Artifacts** das ZIP **Scripter-Online-Android** aus einem Lauf mit signiertem APK herunter. Entpacke es und öffne die enthaltene APK auf dem Android-Gerät. Das Paket verwendet das Scripter-Zertifikat der bisherigen Releases. Bei einem regulären Update bleiben lokale Projekte erhalten.
+
 Öffne **Online-Projekte** im Projektmenü oder melde dich unter **Kapitel hinzufügen** an. Beim Öffnen eines Online-Projekts zeigt die Schreibwerkstatt eine Weltkugel am Projekt, die Online-Kapitel in der Seitenleiste und den Synchronisationsstand oben rechts. Die Serveradresse ist auf `https://scripter.pwserver.ipv64.de` vorbelegt und lässt sich vor der Anmeldung ändern.
 
 - **Konto:** Registriere dich mit einer Einladung, falls der Server eine verlangt. Öffne den Link aus der E-Mail im Browser oder füge ihn unter **E-Mail bestätigen** ein, um das Passwort festzulegen. Eine Projekteinladung fügst du nach der Anmeldung unter **Einladung annehmen** ein.

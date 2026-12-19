@@ -114,3 +114,34 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       - name: Build and verify APK on Android
         run: bash tools/test-android-smoke.sh
+      - name: Verify the signed Android download
+        id: android-download
+        if: github.ref == 'refs/heads/codex/server-sync-phase2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCRIPTER_ANDROID_KEYSTORE_B64: ${{ secrets.SCRIPTER_ANDROID_KEYSTORE_B64 }}
+          SCRIPTER_ANDROID_KEY_PASSWORD: ${{ secrets.SCRIPTER_ANDROID_KEY_PASSWORD }}
+        run: |
+          export SCRIPTER_ANDROID_APK_REF="refs/heads/codex/scripter-online-apk/$GITHUB_SHA"
+          if [[ -z "$SCRIPTER_ANDROID_KEYSTORE_B64" || -z "$SCRIPTER_ANDROID_KEY_PASSWORD" ]]; then
+            if git ls-remote --exit-code origin "$SCRIPTER_ANDROID_APK_REF" >/dev/null; then
+              :
+            else
+              result=$?
+              if [[ "$result" != 2 ]]; then exit "$result"; fi
+              echo "No signed APK has been prepared for this commit."
+              exit 0
+            fi
+          fi
+          output="$RUNNER_TEMP/scripter-android-download"
+          bash tools/release-android.sh "$output"
+          (cd "$output" && sha256sum ./*.apk > SHA256SUMS.txt)
+          echo 'ready=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: steps.android-download.outputs.ready == 'true'
+        with:
+          name: Scripter-Online-Android
+          path: ${{ runner.temp }}/scripter-android-download/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
