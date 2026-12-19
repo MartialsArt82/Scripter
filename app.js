@@ -88,7 +88,7 @@ function errorToast(error) {
 }
 function queueSave() {
   dirty = true;
-  $('#save-status').textContent = t("Speichert …");
+  if (!document.body.hasAttribute('data-online-workshop')) $('#save-status').textContent = t("Speichert …");
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flush, 380);
 }
@@ -98,7 +98,9 @@ function flush() {
   const result = window.desk.flush(state);
   const saved = result === true;
   dirty = !saved;
-  $('#save-status').textContent = saved ? t("Lokal gespeichert") : t("Speichern fehlgeschlagen");
+  if (!document.body.hasAttribute('data-online-workshop')) {
+    $('#save-status').textContent = saved ? t("Lokal gespeichert") : t("Speichern fehlgeschlagen");
+  }
   if (!saved) toast(typeof result === 'string' ? result : t("Das Projekt konnte nicht gespeichert werden."), true);
   return saved;
 }
@@ -161,7 +163,7 @@ function renderChapter() {
 }
 function renderPreferences() {
   const settings = state.settings;
-  applyAppearance(state.accent, settings.theme, readingAccess);
+  applyAppearance(window.scripterOnlineWorkshop?.accent() ?? state.accent, settings.theme, readingAccess);
   document.documentElement.style.setProperty('--manuscript-font', appearance.fontStack(settings.font));
   editor.lang = settings.lang;
   $('#spell-language').value = settings.lang;
@@ -272,7 +274,7 @@ function openModal(title, content, action, verb = t("Speichern")) {
 const field = (label, html) => `<label class="modal-field"><span>${esc(label)}</span>${html}</label>`;
 const option = (value, label, selected) => `<option value="${esc(value)}" ${value === selected ? 'selected' : ''}>${esc(label)}</option>`;
 function formatState() {
-  for (const button of $$('[data-command]')) {
+  for (const button of $$('#editor-view [data-command]')) {
     if (['undo','redo'].includes(button.dataset.command)) continue;
     const active = Boolean(selectionInEditor() && document.queryCommandState(button.dataset.command));
     button.classList.toggle('on', active);
@@ -600,8 +602,12 @@ $('#modal-form').addEventListener('submit', async event => {
 });
 $('#close-modal').onclick = $('#cancel-modal').onclick = () => { if (!$('#confirm-modal').disabled) modal.close(); };
 modal.addEventListener('cancel', event => { if ($('#confirm-modal').disabled) event.preventDefault(); });
-for (const button of $$('[data-view]')) button.onclick = () => showView(button.dataset.view);
-$('#new-chapter').onclick = $('#add-chapter').onclick = newChapter;
+for (const button of $$('[data-view]')) button.onclick = () => {
+  if (!window.scripterOnlineWorkshop?.navigate(button.dataset.view)) showView(button.dataset.view);
+};
+$('#new-chapter').onclick = $('#add-chapter').onclick = () => {
+  if (!window.scripterOnlineWorkshop?.addChapter()) newChapter();
+};
 $('#settings').onclick = $('#status-zoom').onclick = () => settingsDialog().catch(errorToast);
 $('#theme').onclick = () => {
   state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
@@ -615,7 +621,9 @@ $('#help').onclick = () => {
     <p>${esc(t("Markiere im Manuskript eine Textstelle und wähle Kommentar hinzufügen in der Werkzeugleiste. Die Kommentare erscheinen am rechten Rand. Tippe auf Android auf eine Markierung, um den Kommentar zu öffnen. Kommentare werden mit dem Projekt gespeichert."))}</p>
     <p>${esc(t("Android nutzt die Diktierfunktion des Geräts. Die Transkription importierter Audio- und Videodateien sowie der vollständige Drucksatz stehen in der Desktop-App zur Verfügung."))}</p>`);
 };
-$('#export').onclick = publicationDialog;
+$('#export').onclick = () => {
+  if (!window.scripterOnlineWorkshop?.export()) publicationDialog();
+};
 $('#print-chapter').onclick = printChapter;
 $('#preview').onclick = () => {
   if (!mobile) return window.desk.publish('preview', manuscript()).catch(errorToast);
@@ -730,6 +738,7 @@ document.addEventListener('click', event => {
 for (const button of $$('[data-project]')) button.onclick = async () => {
   const action = button.dataset.project;
   closeMobilePanels();
+  if (window.scripterOnlineWorkshop?.projectAction(action)) return;
   if (action === 'meta') {
     openModal(t("Projektangaben"), field(t("Romantitel"), `<input name="title" value="${esc(state.title)}" maxlength="180" required>`) + field(t("Autorin oder Autor"), `<input name="author" value="${esc(state.author)}" maxlength="180">`) + projectFields(state), data => {
       const title = String(data.get('title')).trim();
@@ -1007,7 +1016,7 @@ $('#layout-settings').onchange = event => {
 function exteriorDrop(event) {
   return [...(event.dataTransfer?.types || [])].some(type => type === 'Files' || type === 'text/uri-list');
 }
-const onlineWorkspaceOpen = () => $('#online-dialog').open;
+const onlineWorkspaceOpen = () => $('#online-dialog').open || document.body.hasAttribute('data-online-workshop');
 document.addEventListener('dragenter', event => {
   if (!exteriorDrop(event)) return;
   event.preventDefault();

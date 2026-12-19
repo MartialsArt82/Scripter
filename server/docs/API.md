@@ -52,6 +52,8 @@ Nach einer neuen Generation gespeicherte Serverrevisionen und den Servercache ne
 | GET, PUT, DELETE /projects/{p}/chapters/{c} | Lesezugriff, bedingte Änderung oder Eigentümer-Löschung mit `base_revision` als Queryparameter. |
 | POST /projects/{p}/sync | `generation?, known: {<chapter-id>: [revision, comments_revision]}`. Liefert `server, reset, lifecycle` und den sichtbaren Index inklusive `changed, remove`. Für Eigentümer zusätzlich `order_revision`. Bei veralteter Generation sind alle sichtbaren Kapitel als geändert markiert und `reset` ist gesetzt. |
 | GET /projects/{p}/search?q=… | Suche in Titel und Manuskript der lesbaren Kapitel, maximal 50 Treffer. |
+
+Die Schreibwerkstatt verwendet `POST /projects/{p}/sync?show_locked=true`. Der Index enthält dann zusätzlich `author`, `accent` und `locked_positions`. Letzteres enthält nur nullbasierte Positionen aktiver Kapitel ohne Leserecht. `chapters[].position` bezieht sich bei dieser Option auf dieselbe vollständige Reihenfolge. Platzhalter enthalten keine Kapitel-IDs, Titel, Revisionen oder Manuskripte. Die Option ändert keine Berechtigung und lässt die Standardantwort älterer Clients unverändert.
 | GET /projects/{p}/chapters/{c}/history?revision=… | Historienindex oder eine konkrete Fassung, mit Bearbeitungsrecht. |
 | POST /projects/{p}/chapters/{c}/history/{revision}/restore | `base_revision, operation`. Kopiert die Fassung als neue Revision. |
 | GET /projects/{p}/chapters/{c}/conflicts?after=… | Eigene Konfliktfassungen, nach ID sortiert, bis zu 20 pro Aufruf. |

@@ -146,10 +146,19 @@ def test_invitation_binding_scope_expiry_and_removal(scenario):
     s.post("/invites/accept", {"token": code}, reader["token"], 400)
     assert s.post(root + "/sync", {}, reader["token"])["chapters"] == []
     s.request("PUT", root + f"/chapters/{live}/rights/{reader['id']}", owner["token"], json={"level": "read"})
+    workshop = s.request("POST", root + "/sync?show_locked=true", reader["token"], json={})
+    assert workshop.json()["locked_positions"] == [1]
+    assert [(row["id"], row["position"], row["level"]) for row in workshop.json()["chapters"]] == [(live, 0, 1)]
+    assert closed not in workshop.text and "Restricted chapter" not in workshop.text
+    s.request("POST", root + "/sync?show_locked=true", stranger["token"], 404, json={})
     s.request("GET", root + "/chapters/" + live, reader["token"])
     s.request("GET", root + "/chapters/" + closed, reader["token"], 404)
     s.request("PATCH", root + "/members/" + reader["id"], reader["token"], 403, json={"role": "author"})
     s.request("PUT", root + f"/chapters/{live}/rights/{reader['id']}", owner["token"], 400, json={"level": "edit"})
+    s.request("PUT", root + f"/chapters/{live}/rights/{reader['id']}", owner["token"], json={"level": "none"})
+    locked = s.request("POST", root + "/sync?show_locked=true", reader["token"], json={}).json()
+    assert locked["chapters"] == [] and locked["locked_positions"] == [0, 1]
+    s.request("GET", root + "/chapters/" + live, reader["token"], 404)
     old = s.post(root + "/invites", {"role": "author", "uses": 2}, owner["token"], 201)
     s.request("DELETE", root + "/members/" + reader["id"], owner["token"])
     assert s.request("GET", "/projects", reader["token"]).json() == []

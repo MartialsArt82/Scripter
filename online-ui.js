@@ -8,6 +8,11 @@
   const dialog = $('#online-dialog');
   const panel = $('#online-content');
   const status = $('#online-status');
+  const workspace = $('#online-editor-view');
+  const sidebar = $('#online-chapter-list');
+  const actions = $('#online-project-actions');
+  const accountButton = $('#online-account');
+  const workshopOpen = () => !workspace.hidden;
   const roleKeys = { owner: 'owner', author: 'writer', editor: 'editorRole', reader: 'reader' };
   const roles = Object.keys(roleKeys).slice(1);
   const levels = ['none', 'read', 'comment', 'edit'];
@@ -15,7 +20,8 @@
   let profile, server, sync, project, chapter, subpage, pendingSave = Promise.resolve();
   let connected = false, busy = false, dirtyError = false, saveFailed = false;
   let index, projects = [], commands = new Map(), commandId = 0, lastEdit = 0, pendingWrites = 0;
-  let uploadRetry;
+  let uploadRetry, localView, workshopStatus;
+  let writingSelection;
 
   const bridge = (operation, args = {}) => window.desk.online(operation, args);
   const accountCache = () => accountKey(profile.origin, profile.account.id);
@@ -36,6 +42,10 @@
     status.dataset.error = String(error);
     const text = ui(message);
     if (status.textContent !== text) status.textContent = text;
+    if (workshopOpen() && !dialog.open) {
+      workshopStatus = { message, error };
+      renderWorkshopStatus();
+    }
   }
 
   function messageFor(error) {
@@ -61,6 +71,8 @@
     busy = true;
     panel.inert = true;
     panel.setAttribute('aria-busy', 'true');
+    const lockWorkspace = workshopOpen() && !dialog.open;
+    if (lockWorkspace) workspace.inert = true;
     if (!quiet) status.textContent = '';
     try {
       await pendingSave;
@@ -69,24 +81,34 @@
     } catch (error) {
       if (error.status === 401) {
         profile = await bridge('status').catch(() => ({ ...profile, account: null }));
+        leaveWorkshop();
         sync = project = chapter = index = server = null;
         projects = [];
         if (profile.account) showProjects();
         else showAccount();
       } else if (project && (error.status === 403 || error.status === 404) && subpage === 'project-sync') {
         await sync.revokeProjection();
+        leaveWorkshop();
         chapter = index = null;
         await showDraftsOnly();
       }
       say(messageFor(error), true);
     } finally {
       panel.inert = false;
+      if (lockWorkspace) workspace.inert = false;
       panel.setAttribute('aria-busy', 'false');
       busy = false;
     }
   }
 
+  function showOnlineDialog() {
+    $('#online-title').textContent = ui('online');
+    $('#close-online').textContent = ui(workshopOpen() ? 'returnToProject' : 'local');
+    if (!dialog.open) dialog.showModal();
+  }
+
   function template(html, page) {
+    showOnlineDialog();
     panel.innerHTML = html;
     subpage = page;
     panel.scrollTop = 0;
@@ -135,6 +157,7 @@
   async function showAccount() {
     commands = new Map();
     const account = profile.account;
+    translateEntry();
     const originForm = form('save', field('server', input('origin', profile.origin, 'type="url" required maxlength="250"')),
       async data => {
         await bridge('configure', { origin: data.get('origin') });
@@ -188,6 +211,7 @@
   }
 
   async function clearIdentity() {
+    leaveWorkshop();
     profile = await bridge('status');
     connected = false;
     projects = [];
@@ -202,6 +226,7 @@
 
   async function start() {
     profile = await bridge('status');
+    translateEntry();
     if (!profile.account) return showAccount();
     await loadProjects();
     showProjects();
@@ -235,6 +260,7 @@
   }
 
   function showProjects() {
+    leaveWorkshop();
     commands = new Map();
     project = sync = index = chapter = null;
     const rows = projects.map(item => '<li>' + button(item.title, () => openProject(item), '', true) +
@@ -277,8 +303,11 @@
   async function openProject(item, selected) {
     chapter = null;
     project = item;
-    sync = new ProjectSync(store, server, profile.account.id, project.id, api);
-    if (project.lifecycle === 'deleted') return showSettings();
+    sync = new ProjectSync(store, server, profile.account.id, project.id, api, true);
+    if (project.lifecycle === 'deleted') {
+      leaveWorkshop();
+      return showSettings();
+    }
     await refreshProject(selected);
   }
 
@@ -310,7 +339,7 @@
     } else {
       chapter = null;
       drawProject();
-      if (connected) say('synced');
+      await syncStatus();
     }
   }
 
@@ -348,55 +377,194 @@
       chapter.presence = presence;
     }
     drawProject();
-    if (found.draft?.issue) say('stale', true);
+    await syncStatus();
+  }
+
+  async function syncStatus() {
+    if (chapter?.draft?.issue) say('stale', true);
     else if (!connected) say('offline');
-    else if (found.draft) say('savedLocal');
+    else if ((await sync.journal.list()).length) say('savedLocal');
     else say('synced');
   }
 
-  function projectButtons() {
-    return (canWrite() ? button('newChapter', () => chapterForm()) : '') +
-      (chapter?.level === 3 && connected ? button('history', showHistory) : '');
+  function renderWorkshopStatus() {
+    const node = $('#save-status');
+    node.textContent = ui(workshopStatus?.message || 'syncing');
+    node.dataset.error = String(workshopStatus?.error ?? false);
+  }
+
+  function leaveWorkshop() {
+    if (!workshopOpen()) return;
+    workspace.hidden = true;
+    workspace.replaceChildren();
+    writingSelection = null;
+    workshopStatus = null;
+    sidebar.hidden = actions.hidden = $('#online-project-status').hidden = true;
+    sidebar.replaceChildren();
+    actions.replaceChildren();
+    $('#chapter-list').hidden = $('#local-project-status').hidden = false;
+    $('#add-chapter').disabled = $('#new-chapter').disabled = false;
+    delete document.body.dataset.onlineWorkshop;
+    document.body.classList.remove('focus');
+    const saved = $('#save-status');
+    delete saved.dataset.error;
+    saved.textContent = dirty ? t('Speichert …') : t('Lokal gespeichert');
+    $('#mobile-tools').setAttribute('aria-controls', 'chapter-tools');
+    renderProject();
+    showView(localView);
+    translateEntry();
+  }
+
+  function chapterOrder(position) {
+    return String(position + 1).padStart(2, '0');
+  }
+
+  function renderOnlineSidebar() {
+    const placeholders = (index.locked_positions || []).map(position => ({ position, level: 0 }));
+    const rows = [...index.chapters, ...placeholders].sort((a, b) => a.position - b.position);
+    sidebar.innerHTML = rows.map(item => {
+      const current = item.id === chapter?.item.id && item.level > 0;
+      const label = item.level ? item.title || t('Ohne Titel') : ui('lockedChapter');
+      const classes = (current ? ' current' : '') + (item.level < 3 || !activeAccess() ? ' chapter-readonly' : '');
+      const attributes = item.level
+        ? 'data-online-action="' + bind(() => { closeMobilePanels(); return openChapter(item.id); }) + '"'
+        : 'disabled class="chapter-locked"';
+      const readonly = item.level > 0 && item.level < 3;
+      return '<div class="chapter-row' + classes + '"><button type="button" ' + attributes +
+        (current ? ' aria-current="true"' : '') + (readonly ? ' aria-label="' + esc(label + ' · ' + ui(levels[item.level])) + '"' : '') +
+        '><span class="order">' + chapterOrder(item.position) + '</span><span>' + esc(label) + '</span></button></div>';
+    }).join('');
+    actions.innerHTML = sidebarButton('sync', 'check', refreshFromWorkshop) +
+      (canManage() ? sidebarButton('settings', 'settings', showSettings) : '') +
+      (canManage() ? sidebarButton('rights', 'fingerprint', showMembers) : '') +
+      (connected && chapter?.level === 3 ? sidebarButton('history', 'undo-2', showHistory) : '') +
+      sidebarButton('drafts', 'file-text', showDrafts) +
+      sidebarButton('local', 'hard-drive', () => closeWorkshop());
+    $('#new-chapter').disabled = $('#add-chapter').disabled = !canWrite();
+    decorate(actions);
+  }
+
+  function sidebarButton(key, icon, action) {
+    return '<button class="nav-item" type="button" data-online-action="' + bind(action) +
+      '"><span data-icon="' + icon + '"></span><span>' + esc(ui(key)) + '</span></button>';
+  }
+
+  function showWorkshop() {
+    if (!workshopOpen()) {
+      localView = view;
+      showView('editor');
+    }
+    if (dialog.open) dialog.close();
+    panel.replaceChildren();
+    workspace.hidden = sidebar.hidden = actions.hidden = $('#online-project-status').hidden = false;
+    $('#editor-view').hidden = $('#chapter-list').hidden = $('#local-project-status').hidden = true;
+    document.body.dataset.onlineWorkshop = '';
+    $('#project-name').textContent = $('#crumb-project').textContent = project.title;
+    $('#project-category').textContent = ui('onlineProject');
+    const symbol = $('#project-menu .project-symbol');
+    symbol.dataset.icon = 'globe';
+    symbol.replaceChildren();
+    decorate($('#project-menu'));
+    $('#online-project-status > span:last-child').textContent = ui('onlineProject');
+    $('#mobile-tools').setAttribute('aria-controls', 'online-chapter-tools');
+    applyAppearance(index.accent ?? state.accent, state.settings.theme, readingAccess);
+    translateEntry();
+  }
+
+  function editableChapter() {
+    return chapter?.level === 3 && activeAccess();
+  }
+
+  function writingToolbar(writable) {
+    const localToolbar = $('#editor-view .toolbar');
+    const toolbar = localToolbar.cloneNode(false);
+    for (const control of localToolbar.children) {
+      if (control.matches('#dictate')) continue;
+      const button = control.cloneNode(true);
+      for (const node of [button, ...button.querySelectorAll('[id]')]) {
+        if (node.id) node.id = 'online-' + node.id;
+      }
+      const edit = button.matches('[data-command], #online-highlight-text') || button.querySelector('select');
+      if (edit && !writable) (button.querySelector('select') || button).disabled = true;
+      if (button.id === 'online-add-comment') button.disabled = !connected || !activeAccess() || chapter.level < 2;
+      if (button.id === 'online-print-chapter') button.disabled = !connected;
+      if (button.id === 'online-focus-mode') button.setAttribute('aria-pressed', String(document.body.classList.contains('focus')));
+      toolbar.append(button);
+    }
+    return toolbar;
   }
 
   function drawProject() {
     commands = new Map();
-    const current = chapter?.item.id;
-    const rows = index.chapters.map(item =>
-      '<li>' + button(item.title, () => openChapter(item.id), item.id === current ? 'aria-current="true"' : '', true) + '</li>');
-    const chapters = '<div class="online-chapters"><h4>' + esc(ui('chapters')) + '</h4>' +
-      '<ul class="online-list">' + rows.join('') + '</ul>' + controls(projectButtons()) + '</div>';
-    let content = '<p>' + esc(ui('noChapters')) + '</p>';
-    if (chapter) {
-      const writable = chapter.level === 3 && activeAccess();
-      const value = chapter.draft?.content ?? manuscript(chapter.item);
-      const writers = (chapter.presence || []).filter(person => person.id !== profile.account.id);
-      content = '<div class="online-manuscript"><p class="online-presence" data-online-presence' +
-        (writers.length ? '>' + esc(ui('activeWriters') + ' · ' + writers.map(person => person.name).join(', ')) : ' hidden>') + '</p>' +
-        field('title', input('title', value.title,
-        'data-online-writing maxlength="180"' + (writable ? '' : ' readonly'))) +
-        '<div class="online-fields">' +
-        field('intent', input('intent', value.intent, 'data-online-writing maxlength="4000"' + (writable ? '' : ' readonly'))) +
-        field('goal', input('goal', value.goal, 'data-online-writing type="number" min="0" max="10000000"' + (writable ? '' : ' readonly'))) +
-        '</div>' + (writable ? controls(...['bold', 'italic', 'underline'].map(key =>
-          '<button type="button" class="secondary" data-online-format="' + key + '">' + esc(ui(key)) + '</button>')) : '') +
-        '<div class="online-editor" data-online-writing aria-label="' + esc(ui('manuscript')) + '" role="textbox" aria-multiline="true" ' +
-        (writable ? 'contenteditable="true"' : 'aria-readonly="true" tabindex="0"') + '>' + sanitize(value.html, true) + '</div>' +
-        (connected ? commentsMarkup() : '') + '</div>';
+    subpage = 'chapter';
+    writingSelection = null;
+    showWorkshop();
+    renderOnlineSidebar();
+    if (mobile) $('#mobile-tools').hidden = !chapter;
+    if (!chapter) {
+      workspace.innerHTML = '<main class="editor-zone"><p>' + esc(ui('noChapters')) + '</p></main>';
+      $('#status-count').textContent = $('#total-words').textContent = '';
+      return;
     }
-    template(navigation() + '<div class="online-project">' + chapters + content + '</div>', 'chapter');
+    const writable = editableChapter();
+    const value = chapter.writing ?? chapter.draft?.content ?? manuscript(chapter.item);
+    const position = index.chapters.find(item => item.id === chapter.item.id).position;
+    const writers = (chapter.presence || []).filter(person => person.id !== profile.account.id);
+    workspace.innerHTML = '<main class="editor-zone"><div class="chapter-heading">' +
+      '<div class="chapter-number">' + esc(ui('chapter') + ' ' + chapterOrder(position)) + '</div>' +
+      '<input class="chapter-title" name="title" data-online-writing aria-label="' + esc(t('Kapiteltitel')) +
+      '" maxlength="180" value="' + esc(value.title) + '"' + (writable ? '' : ' readonly') + '>' +
+      '<div class="chapter-metrics"></div>' +
+      '<p class="online-presence" data-online-presence' +
+      (writers.length ? '>' + esc(ui('activeWriters') + ' · ' + writers.map(person => person.name).join(', ')) : ' hidden>') + '</p>' +
+      '</div><section class="sheet" aria-label="' + esc(ui('manuscript')) + '">' +
+      '<div class="online-sheet-text manuscript-text" data-online-writing role="textbox" aria-multiline="true" aria-label="' +
+      esc(ui('manuscript')) + '" lang="' + esc(state.settings.lang) + '" ' +
+      (writable ? 'contenteditable="true" spellcheck="true" data-placeholder="' + esc(t('Beginne hier mit deinem Kapitel …')) + '"' :
+        'aria-readonly="true" tabindex="0"') + '>' + sanitize(value.html, true) + '</div></section></main>' +
+      '<aside id="online-chapter-tools" class="inspector" aria-label="' + esc(ui('intent')) + '">' +
+      '<section class="panel goal-panel"><div class="panel-title"><span class="panel-icon" data-icon="target"></span><h2>' +
+      esc(ui('intent')) + '</h2></div><div class="goal-metric"></div><progress max="100" aria-label="' + esc(ui('goal')) + '"></progress>' +
+      field('goal', input('goal', value.goal, 'data-online-writing type="number" min="0" max="10000000"' + (writable ? '' : ' readonly'))) +
+      field('intent', textarea('intent', value.intent, 'data-online-writing maxlength="4000"' + (writable ? '' : ' readonly'))) +
+      '</section>' + (connected ? '<section class="panel">' + commentsMarkup() + '</section>' : '') + '</aside>';
+    workspace.querySelector('.sheet').prepend(writingToolbar(writable));
+    decorate(workspace);
+    refreshWorkshopMetrics();
+  }
+
+  function refreshWorkshopMetrics() {
+    const value = workspace.querySelector('.online-sheet-text').innerText;
+    const count = words(value).length;
+    const target = Number(workspace.querySelector('[name="goal"]').value) || 0;
+    const summary = number(count) + ' ' + t(count === 1 ? 'Wort' : 'Wörter');
+    const metrics = summary + ' · ' + number(value.length) + ' ' + t('Zeichen');
+    workspace.querySelector('.chapter-metrics').textContent = $('#status-count').textContent = metrics;
+    $('#total-words').textContent = summary;
+    workspace.querySelector('.goal-metric').textContent = target ? summary + ' / ' + number(target) : summary;
+    const progress = workspace.querySelector('progress');
+    progress.hidden = !target;
+    progress.value = target ? Math.min(100, 100 * count / target) : 0;
+  }
+
+  function refreshFromWorkshop() {
+    say('syncing');
+    return refreshProject();
   }
 
   function stageWriting() {
-    if (!chapter || chapter.level !== 3 || !activeAccess()) return;
-    const editable = panel.querySelector('.online-editor');
-    if (!editable) return;
+    if (!workshopOpen() || !editableChapter()) return;
+    const editable = workspace.querySelector('.online-sheet-text');
     const content = {
-      title: panel.querySelector('[name="title"]').value,
-      html: sanitize(editable.innerHTML, true),
-      intent: panel.querySelector('[name="intent"]').value,
-      goal: Math.min(10000000, Math.max(0, Math.floor(Number(panel.querySelector('[name="goal"]').value) || 0)))
+      title: workspace.querySelector('[name="title"]').value,
+      html: sanitize(editable.innerHTML === '<br>' ? '' : editable.innerHTML, true),
+      intent: workspace.querySelector('[name="intent"]').value,
+      goal: Math.min(10000000, Math.max(0, Math.floor(Number(workspace.querySelector('[name="goal"]').value) || 0)))
     };
+    chapter.writing = content;
+    const label = sidebar.querySelector('[aria-current] span:last-child');
+    if (label) label.textContent = content.title || t('Ohne Titel');
+    refreshWorkshopMetrics();
     const journal = sync.journal, epoch = index.server.generation, base = chapter.item;
     lastEdit = Date.now();
     pendingWrites++;
@@ -404,11 +572,11 @@
     pendingSave = save.then(() => {
       saveFailed = false;
       dirtyError = false;
-      if (dialog.open) say('savedLocal');
+      if (workshopOpen()) say(connected ? 'savedLocal' : 'offline');
     }, () => {
       saveFailed = true;
       dirtyError = true;
-      if (dialog.open) say('localError', true);
+      if (workshopOpen()) say('localError', true);
     }).finally(() => pendingWrites--);
   }
 
@@ -833,29 +1001,25 @@
     await showMaterials();
   }
 
-  panel.addEventListener('click', event => {
-    const format = event.target.closest('[data-online-format]');
-    if (format && !busy) {
-      panel.querySelector('.online-editor')?.focus();
-      document.execCommand(format.dataset.onlineFormat, false);
-      stageWriting();
-      return;
-    }
+  function runCommand(event) {
     const button = event.target.closest('button[data-online-action]');
-    if (button) task(commands.get(button.dataset.onlineAction));
+    if (!button) return;
+    const action = commands.get(button.dataset.onlineAction);
+    if (action) task(action);
+  }
+
+  panel.addEventListener('click', runCommand);
+  sidebar.addEventListener('click', runCommand);
+  actions.addEventListener('click', event => {
+    if (event.target.closest('button')) closeMobilePanels();
+    runCommand(event);
   });
-  panel.addEventListener('pointerdown', event => {
-    if (event.target.closest('[data-online-format]')) event.preventDefault();
-  });
+  workspace.addEventListener('click', runCommand);
   panel.addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(event.target);
     for (const field of event.target.querySelectorAll('input[type="password"]')) field.value = '';
     task(() => commands.get(event.target.dataset.onlineAction)(data));
-  });
-  panel.addEventListener('input', event => {
-    if (!event.target.closest('[data-online-writing]')) return;
-    stageWriting();
   });
   panel.addEventListener('change', event => {
     if (event.target.name !== 'chapter_scope') return;
@@ -863,28 +1027,116 @@
       fields.hidden = fields.dataset.onlineInvite !== event.target.value;
     }
   });
-  panel.addEventListener('paste', event => {
-    if (!event.target.closest('.online-editor')) return;
+  function pasteWriting(event) {
+    const field = event.target.closest('.online-sheet-text, [data-online-merge]');
+    if (!field) return;
     event.preventDefault();
+    if (!field.isContentEditable) return;
     const html = event.clipboardData?.getData('text/html');
-    if (html) document.execCommand('insertHTML', false, sanitize(html, true));
+    if (html) document.execCommand('insertHTML', false, sanitize(html));
     else document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') || '');
+    if (workspace.contains(field)) stageWriting();
+  }
+  workspace.addEventListener('paste', pasteWriting);
+  panel.addEventListener('paste', pasteWriting);
+  for (const root of [workspace, panel]) {
+    root.addEventListener('drop', event => {
+      if (event.target.closest('.online-sheet-text, [data-online-merge]')) event.preventDefault();
+    });
+  }
+  workspace.addEventListener('input', event => {
     if (event.target.closest('[data-online-writing]')) stageWriting();
   });
-  panel.addEventListener('drop', event => {
-    if (event.target.closest('.online-editor')) event.preventDefault();
+
+  function selectWriting() {
+    const selection = getSelection();
+    const editable = workspace.querySelector('.online-sheet-text');
+    if (selection?.rangeCount && editable?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+      writingSelection = selection.getRangeAt(0).cloneRange();
+      for (const button of workspace.querySelectorAll('[data-command]')) {
+        button.classList.toggle('on', document.queryCommandState(button.dataset.command));
+      }
+    }
+  }
+
+  function formatWriting(command, value = null) {
+    if (!editableChapter()) return;
+    const editable = workspace.querySelector('.online-sheet-text');
+    editable.focus();
+    if (writingSelection && editable.contains(writingSelection.commonAncestorContainer)) {
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(writingSelection);
+    }
+    document.execCommand(command, false, value);
+    selectWriting();
+    stageWriting();
+  }
+
+  document.addEventListener('selectionchange', () => {
+    if (workshopOpen() && !dialog.open) selectWriting();
   });
+  workspace.addEventListener('mousedown', event => {
+    if (event.target.closest('[data-command], #online-highlight-text, #online-add-comment')) event.preventDefault();
+  });
+  workspace.addEventListener('click', event => {
+    if (event.target.closest('a')) event.preventDefault();
+    const control = event.target.closest('.toolbar button');
+    if (!control || control.disabled) return;
+    if (control.dataset.command) formatWriting(control.dataset.command);
+    else if (control.id === 'online-focus-mode') {
+      document.body.classList.toggle('focus');
+      control.setAttribute('aria-pressed', String(document.body.classList.contains('focus')));
+    } else if (control.id === 'online-print-chapter') task(printOnlineChapter);
+    else if (control.id === 'online-add-comment') task(() => commentForm(chapter.item.id, {
+      quote: writingSelection?.toString().slice(0, 400) || ''
+    }));
+    else if (control.id === 'online-highlight-text') {
+      if (!writingSelection?.toString()) return toast(t('Markiere zuerst eine Textstelle im Manuskript.'));
+      const colors = Object.entries(highlightColors).map(([label, color]) => option(color, t(label))).join('');
+      openModal(t('Text farblich markieren'), field(t('Markierungsfarbe'),
+        '<select name="color" autofocus>' + colors + option('transparent', t('Markierung entfernen')) + '</select>'), data => {
+        modal.close();
+        formatWriting('hiliteColor', data.get('color'));
+        return false;
+      }, t('Anwenden'));
+    }
+  });
+  workspace.addEventListener('change', event => {
+    if (event.target.id === 'online-block') formatWriting('formatBlock', event.target.value);
+  });
+
+  async function printOnlineChapter() {
+    if (!chapter || !connected) return;
+    // Confirm current read access before opening a native print dialog.
+    await api(chapterPath(chapter.item.id));
+    const content = chapter.writing ?? chapter.draft?.content ?? manuscript(chapter.item);
+    await window.desk.publish('print-chapter', {
+      title: project.title, author: index.author || '', settings: state.settings,
+      editorTypography: { textSize: readingAccess.textSize, lineHeight: readingAccess.lineHeight },
+      chapters: [{ title: content.title || t('Ohne Titel'), html: sanitize(content.html) }]
+    });
+  }
+
+  function closeWorkshop() {
+    leaveWorkshop();
+    if (dialog.open) dialog.close();
+    panel.replaceChildren();
+    commands.clear();
+    project = sync = chapter = index = null;
+    $(mobile ? '#mobile-navigation' : '#project-menu').focus();
+  }
 
   function close() {
     if (!dialog.open) return false;
     if (busy) return true;
     if (dirtyError) { say('localError', true); return true; }
     task(async () => {
-      dialog.close();
-      panel.replaceChildren();
-      commands.clear();
-      project = sync = chapter = index = null;
-      $(mobile ? '#mobile-navigation' : '#project-menu').focus();
+      if (workshopOpen() && index) {
+        drawProject();
+        renderWorkshopStatus();
+        workspace.querySelector('.online-sheet-text')?.focus();
+      } else closeWorkshop();
     });
     return true;
   }
@@ -897,31 +1149,115 @@
       event.returnValue = false;
     }
   });
-  entry.addEventListener('click', () => {
-    if (!flush()) return;
+
+  function openOnline(action) {
+    if (!state || busy || !flush()) return;
     closeMobilePanels();
     $('#project-options').hidden = true;
     $('#project-menu').setAttribute('aria-expanded', 'false');
-    $('#online-title').textContent = ui('online');
-    $('#close-online').textContent = ui('local');
-    dialog.showModal();
-    task(start);
-  });
+    showOnlineDialog();
+    task(action);
+  }
+  entry.addEventListener('click', () => openOnline(start));
+  accountButton.addEventListener('click', () => openOnline(async () => {
+    profile = await bridge('status');
+    await showAccount();
+  }));
+
+  async function exportOnlineProject() {
+    if (!connected) { say('offline'); return; }
+    if (await download({ project: project.id })) toast(ui('saved'));
+  }
+
+  async function previewOnlineProject() {
+    if (!connected) { say('offline'); return; }
+    const current = await sync.sync();
+    const chapters = [];
+    for (const item of current.chapters) {
+      const content = await api(chapterPath(item.id));
+      chapters.push({ title: content.title || t('Ohne Titel'), html: sanitize(content.html) });
+    }
+    if (!chapters.length) { say('noChapters'); return; }
+    const book = { title: current.title, author: current.author || '', settings: state.settings, chapters };
+    if (mobile) openModal(t('Satzvorschau'), '<div class="mobile-book">' + window.desk.publicationMarkup(book) + '</div>');
+    else await window.desk.publish('preview', book);
+    await refreshProject();
+  }
+
+  window.scripterOnlineWorkshop = {
+    accent() { return workshopOpen() ? index?.accent : undefined; },
+    navigate(name) {
+      if (!workshopOpen()) return false;
+      closeMobilePanels();
+      if (name === 'storyboard' || name === 'material') task(async () => {
+        if (!connected) { say('offline'); return; }
+        await (name === 'storyboard' ? showBoard() : showMaterials());
+      });
+      if (name === 'layout') task(previewOnlineProject);
+      return true;
+    },
+    addChapter() {
+      if (!workshopOpen()) return false;
+      if (canWrite()) {
+        closeMobilePanels();
+        task(chapterForm);
+      }
+      return true;
+    },
+    export() {
+      if (!workshopOpen()) return false;
+      task(exportOnlineProject);
+      return true;
+    },
+    projectAction(action) {
+      if (!workshopOpen()) return false;
+      if (action === 'meta') {
+        if (canManage()) task(showSettings);
+        else toast(ui(connected ? 'permission' : 'offline'), true);
+        return true;
+      }
+      if (['backup', 'copy-cloud', 'save-as'].includes(action)) {
+        task(exportOnlineProject);
+        return true;
+      }
+      if (busy || dirtyError || pendingWrites) return true;
+      closeWorkshop();
+      return false;
+    }
+  };
+
   document.addEventListener('keydown', event => {
-    if (!dialog.open || !(event.ctrlKey || event.metaKey) || event.altKey) return;
     const key = event.key.toLowerCase();
+    const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+    if (dialog.open) {
+      if (shortcut && (key === 'p' || key === 's')) event.preventDefault();
+      return;
+    }
+    if (!workshopOpen() || modal.open) return;
+    if (key === 'escape' && document.body.classList.contains('focus')) {
+      document.body.classList.remove('focus');
+      workspace.querySelector('#online-focus-mode')?.setAttribute('aria-pressed', 'false');
+    }
+    if (!shortcut) return;
     if (key === 'p' || key === 's') event.preventDefault();
-    if (key === 's' && project && index) task(() => refreshProject());
+    if (key === 's' && !event.repeat) task(refreshFromWorkshop);
+    if (key === 'p' && !event.repeat) task(printOnlineChapter);
   }, true);
-  function translateEntry() { entry.querySelector('[data-online-label]').textContent = ui('online'); }
+  function translateEntry() {
+    entry.querySelector('[data-online-label]').textContent = ui('online');
+    accountButton.lastElementChild.textContent = ui(profile?.account ? 'account' : 'signIn');
+  }
   translateEntry();
-  new MutationObserver(translateEntry).observe(document.documentElement, { attributeFilter: ['lang'] });
+  new MutationObserver(() => {
+    translateEntry();
+    if (workshopOpen() && index && !dialog.open) task(async () => { drawProject(); renderWorkshopStatus(); });
+  }).observe(document.documentElement, { attributeFilter: ['lang'] });
 
   // Refresh while the user is reading or between edits, without replacing an active selection or a form.
   setInterval(async () => {
-    if (!dialog.open || busy || saveFailed || subpage !== 'chapter') return;
-    if (connected && chapter && document.activeElement?.closest?.('[data-online-writing]')) {
-      const current = chapter, epoch = generation(), field = panel.querySelector('[data-online-presence]');
+    if (!workshopOpen() || dialog.open || modal.open || busy || saveFailed || subpage !== 'chapter') return;
+    if (connected && chapter && workspace.contains(document.activeElement) && document.activeElement?.closest?.('[data-online-writing]')) {
+      const current = chapter, epoch = generation(), field = workspace.querySelector('[data-online-presence]');
       const path = chapterPath(chapter.item.id) + '/presence';
       try {
         if (activeAccess() && chapter.level === 3 && Date.now() - lastEdit < 60000) {

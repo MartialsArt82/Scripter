@@ -387,7 +387,7 @@ def discard_conflict(project: models.Identifier, chapter: models.Identifier, con
 
 
 @router.post("/projects/{project}/sync")
-def sync(project: models.Identifier, data: models.Sync, request: Request):
+def sync(project: models.Identifier, data: models.Sync, request: Request, show_locked: bool = False):
     with authorized(request) as (db, account):
         member = membership(db, project, account["id"])
         server = identity(db)
@@ -402,6 +402,14 @@ def sync(project: models.Identifier, data: models.Sync, request: Request):
         result = {"id": project, "title": member["title"], "role": member["role"], "chapters": changed,
                   "remove": sorted(data.known.keys() - rows.keys()), "server": server, "reset": reset,
                   "lifecycle": member["lifecycle"]}
+        if show_locked:
+            metadata = unpack(member, "metadata")
+            result.update(author=metadata.get("author", ""), accent=metadata.get("accent", "forest"))
+            ordered = db.execute("SELECT id FROM chapters WHERE project=? AND deleted=0 ORDER BY position,id", (project,))
+            positions = {row["id"]: position for position, row in enumerate(ordered)}
+            for entry in changed:
+                entry["position"] = positions[entry["id"]]
+            result["locked_positions"] = [position for identifier, position in positions.items() if identifier not in rows]
         if member["role"] == "owner":
             result["order_revision"] = member["order_revision"]
         return result

@@ -31,7 +31,12 @@
   <div class="chapter-section">
     <div class="section-label"><span>KAPITEL</span><button id="new-chapter" class="icon-button" title="Kapitel hinzufügen" aria-label="Kapitel hinzufügen" data-icon="plus"></button></div>
     <div id="chapter-list"></div>
+    <div id="online-chapter-list" hidden></div>
     <button id="add-chapter" class="add-button"><span data-icon="plus"></span> Kapitel hinzufügen</button>
+    <div class="online-sidebar">
+      <button id="online-account" class="nav-item" type="button"><span data-icon="globe"></span><span></span></button>
+      <div id="online-project-actions" hidden></div>
+    </div>
   </div>
   <div class="sidebar-bottom">
     <div class="total"><span>Manuskript</span><strong id="total-words">0 Wörter</strong></div>
@@ -87,7 +92,7 @@
           <button id="dictate" title="Diktat starten" aria-label="Diktat starten" class="dictate"><span data-icon="mic"></span><span>Diktat</span></button>
           <button id="focus-mode" aria-label="Fokusmodus" title="Fokusmodus" data-icon="maximize-2"></button>
         </div>
-        <div id="manuscript" role="textbox" aria-label="Manuskripttext" aria-multiline="true" contenteditable="true" spellcheck="true" data-placeholder="Beginne hier mit deinem Kapitel …"></div>
+        <div id="manuscript" class="manuscript-text" role="textbox" aria-label="Manuskripttext" aria-multiline="true" contenteditable="true" spellcheck="true" data-placeholder="Beginne hier mit deinem Kapitel …"></div>
       </section>
     </main>
     <aside id="chapter-tools" class="inspector" aria-label="Kapitelwerkzeuge">
@@ -121,6 +126,8 @@
       </section>
     </aside>
   </div>
+
+  <div id="online-editor-view" class="view editor-view" hidden></div>
 
   <main id="storyboard-view" class="view page-view storyboard-view" hidden>
     <div class="page-heading">
@@ -164,7 +171,7 @@
       <div class="layout-preview"><article id="book-cover"><h2></h2><p></p></article></div>
     </div>
   </main>
-  <footer class="statusbar"><span><span data-icon="hard-drive"></span> Lokales Projekt</span><span id="status-count"></span><button id="status-zoom" class="text-button" title="Bildschirmskalierung ändern">100 %</button></footer>
+  <footer class="statusbar"><span id="local-project-status"><span data-icon="hard-drive"></span> Lokales Projekt</span><span id="online-project-status" hidden><span data-icon="globe"></span><span></span></span><span id="status-count"></span><button id="status-zoom" class="text-button" title="Bildschirmskalierung ändern">100 %</button></footer>
 </div>
 
 <div id="mobile-scrim" hidden></div>

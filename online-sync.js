@@ -149,13 +149,14 @@ globalThis.scripterOnlineSync = (() => {
   }
 
   class ProjectSync {
-    constructor(store, server, account, project, api) {
+    constructor(store, server, account, project, api, showLocked = false) {
       this.store = store;
       this.server = server;
       this.project = project;
       this.path = '/projects/' + project;
       this.root = projectKey(server.id, account, project);
       this.api = api;
+      this.syncPath = this.path + (showLocked ? '/sync?show_locked=true' : '/sync');
       this.journal = new Journal(store, this.root);
     }
 
@@ -173,7 +174,7 @@ globalThis.scripterOnlineSync = (() => {
           if (content) known[chapter.id] = [content.revision, content.comments_revision];
         }
       }
-      const index = await this.api(this.path + '/sync', 'POST', {
+      const index = await this.api(this.syncPath, 'POST', {
         known, ...(old?.server.generation ? { generation: old.server.generation } : {})
       });
       if (index.server.id !== this.server.id) throw new OnlineError(409, 'server_changed');

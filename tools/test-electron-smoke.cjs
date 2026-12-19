@@ -4,12 +4,56 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { app } = require('electron');
 const { setTimeout: delay } = require('node:timers/promises');
+
+function onlineFixture() {
+  const origin = 'https://workshop.example';
+  const server = { id: randomUUID(), generation: randomUUID() };
+  const project = { id: randomUUID(), title: 'Online smoke project', role: 'author', lifecycle: 'active' };
+  const editable = { id: randomUUID(), title: 'Editable', html: '<p>Draft</p>', intent: '', goal: 80, revision: 1, comments_revision: 0 };
+  const readonly = { ...editable, id: randomUUID(), title: 'Readable', html: '<p>Read only</p>' };
+  const account = { id: randomUUID(), name: 'Test author', token: 't'.repeat(43), expires: Math.floor(Date.now() / 1000) + 600 };
+  let canReadEditable = true;
+  const fetch = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (url.origin !== origin) return fetch(url, options);
+    if (url.pathname === '/v1/auth/login') return Response.json(account);
+    assert.equal(options.headers.authorization, 'Bearer ' + account.token);
+    if (url.pathname === '/v1/server') return Response.json(server);
+    if (url.pathname === '/v1/projects') return Response.json([project]);
+    const root = '/v1/projects/' + project.id;
+    if (url.pathname === root + '/sync') {
+      assert.equal(url.searchParams.get('show_locked'), 'true');
+      const row = ({ id, title, revision, comments_revision }, level, position) => ({ id, title, revision, comments_revision, level, position });
+      return Response.json({ ...project, server,
+        chapters: [...(canReadEditable ? [row(editable, 3, 0)] : []), row(readonly, 1, 2)],
+        locked_positions: canReadEditable ? [1] : [0, 1]
+      });
+    }
+    if (url.pathname.endsWith('/presence')) return Response.json([]);
+    if (url.pathname.endsWith('/comments')) return Response.json({ comments: [] });
+    if (url.pathname === root + '/chapters/' + readonly.id) return Response.json(readonly);
+    if (url.pathname === root + '/chapters/' + editable.id && canReadEditable) {
+      if (options.method === 'PUT') {
+        const change = JSON.parse(options.body);
+        assert.equal(change.base_revision, editable.revision);
+        assert.equal(options.headers['X-Scripter-Generation'], server.generation);
+        editable.html = change.html;
+        editable.revision++;
+      }
+      return Response.json(editable);
+    }
+    return Response.json({ detail: 'not_found' }, { status: 404 });
+  };
+  return { origin, editable, revoke() { canReadEditable = false; } };
+}
 
 async function run() {
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'scripter-desktop-test-'));
   process.env.ROMAN_TEST_DIR = profile;
+  const fixture = onlineFixture();
   app.setAppPath(path.resolve(__dirname, '..'));
   const smoke = new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(new Error('Desktop startup timed out')), 45000);
@@ -17,6 +61,13 @@ async function run() {
       const contents = window.webContents;
       contents.on('render-process-gone', (_gone, details) => reject(new Error(details.reason)));
       const js = code => contents.executeJavaScript(code);
+      const waitFor = async (expression) => {
+        for (let attempt = 0; attempt < 80; attempt++) {
+          if (await js(expression)) return;
+          await delay(50);
+        }
+        assert.fail('Timed out waiting for ' + expression);
+      };
       contents.once('did-finish-load', async () => {
         try {
           for (let attempt = 0; attempt < 100; attempt++) {
@@ -48,6 +99,44 @@ async function run() {
             await delay(100);
           }
           assert.equal(await js("document.querySelector('#online-dialog').open"), false);
+          assert.equal(await js("document.querySelector('#manuscript').textContent"), original);
+          await js(`(async () => {
+            await window.desk.online('configure', { origin: ${JSON.stringify(fixture.origin)} });
+            await window.desk.online('login', { email: 'smoke@example.com', password: 'synthetic-only' });
+            document.querySelector('#online-workspace').click();
+          })()`);
+          await waitFor("document.querySelector('#online-dialog .online-list button')?.textContent === 'Online smoke project'");
+          await js("document.querySelector('#online-dialog .online-list button').click()");
+          await waitFor("!document.querySelector('#online-editor-view').hidden && document.querySelector('#save-status').textContent === 'Online synchronisiert'");
+          assert.ok(await js("!document.querySelector('#online-dialog').open && document.querySelector('#editor-view').hidden"));
+          assert.equal(await js("document.querySelector('#project-menu .project-symbol').dataset.icon"), 'globe');
+          await js("document.body.classList.add('mobile-app')");
+          assert.ok(await js("getComputedStyle(document.querySelector('.saved')).display === 'flex'"));
+          await js("document.body.classList.remove('mobile-app')");
+          assert.equal(await js("document.querySelector('#online-account').closest('.online-sidebar').previousElementSibling.id"), 'add-chapter');
+          assert.equal(await js("document.querySelector('#online-chapter-list .chapter-locked').disabled"), true);
+          assert.equal(await js("document.querySelector('#online-chapter-list .chapter-readonly:last-child button').textContent"), '03Readable');
+          await js("document.querySelector('#online-chapter-list .chapter-readonly:last-child button').click()");
+          await waitFor("document.querySelector('.online-sheet-text')?.textContent === 'Read only'");
+          assert.equal(await js("document.querySelector('.online-sheet-text').getAttribute('aria-readonly')"), 'true');
+          assert.equal(await js("document.querySelector('#online-editor-view [data-command=bold]').disabled"), true);
+          await js("document.querySelector('#online-chapter-list button').click()");
+          await waitFor("document.querySelector('.online-sheet-text')?.isContentEditable");
+          await js(`(() => {
+            const editor = document.querySelector('.online-sheet-text');
+            editor.textContent = 'Synchronized from the writing workspace';
+            editor.dispatchEvent(new Event('input', { bubbles: true }));
+          })()`);
+          await waitFor("document.querySelector('#save-status').textContent.includes('Entwurf')");
+          await js("document.querySelector('#online-project-actions button').click()");
+          await waitFor("document.querySelector('#save-status').textContent === 'Online synchronisiert'");
+          assert.equal(fixture.editable.html, 'Synchronized from the writing workspace');
+          fixture.revoke();
+          await js("document.querySelector('#online-project-actions button').click()");
+          await waitFor("document.querySelectorAll('#online-chapter-list .chapter-locked').length === 2");
+          assert.ok(await js("!document.querySelector('#online-chapter-list').textContent.includes('Editable')"));
+          await js("document.querySelector('#online-project-actions button:last-child').click()");
+          await waitFor("document.querySelector('#online-editor-view').hidden && !document.querySelector('#editor-view').hidden");
           assert.equal(await js("document.querySelector('#manuscript').textContent"), original);
           console.log(`Scripter native smoke passed on ${process.platform} ${process.arch} (Electron ${process.versions.electron})`);
           resolve();

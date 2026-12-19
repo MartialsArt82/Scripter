@@ -45,11 +45,22 @@
 .online-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .online-list li > button { text-align: left; }
 .online-list li > button[aria-current] { background: var(--green-bg); color: var(--text); }
-.online-project { display: grid; grid-template-columns: minmax(160px, .34fr) minmax(0, 1fr); align-items: start; gap: 18px; }
-.online-chapters h4 { margin: 0; }
-.online-manuscript { min-width: 0; }
+.online-sidebar { display: grid; gap: 3px; margin-top: 12px; }
+#online-project-actions { display: grid; gap: 3px; }
+#online-chapter-list .chapter-readonly { color: var(--muted); }
+#online-chapter-list .chapter-locked { cursor: default; }
+#online-chapter-list .chapter-locked:hover { background: transparent; }
+[data-online-workshop] .topbar .saved { display: flex; }
+#save-status[data-error=true] { color: var(--text); font-weight: 750; }
+#online-editor-view .chapter-title { color: var(--ink); }
+#online-editor-view .toolbar select:disabled, #online-editor-view .toolbar button:disabled { opacity: .5; }
+#online-editor-view .goal-panel input { width: 100%; }
+.mobile-app[data-online-workshop] .workspace { grid-template-rows: 72px minmax(0,1fr) auto; }
+.mobile-app[data-online-workshop] .topbar { position: relative; padding-bottom: 18px; }
+.mobile-app[data-online-workshop] .topbar .saved { display: flex; position: absolute; inset-inline-end: 8px; bottom: 3px; max-width: calc(100% - 16px); }
+.mobile-app[data-online-workshop] .saved .svg-icon { display: none; }
+.mobile-app[data-online-workshop] #save-status { overflow: hidden; text-overflow: ellipsis; }
 .online-presence { color: var(--muted); font-size: .9em; margin: 0 0 6px; }
-.online-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(96px, .26fr); gap: 8px; margin: 6px 0; }
 .online-editor, .online-version {
   padding: clamp(12px, 3vw, 24px);
   background: var(--sheet);
@@ -70,7 +81,4 @@
 .online-note small { display: block; }
 @media (max-width: 650px) {
   #online-dialog { width: calc(100vw - 12px); height: calc(100dvh - 14px); margin: auto; }
-  .online-project { grid-template-columns: 1fr; gap: 10px; }
-  .online-chapters .online-list { display: flex; flex-wrap: wrap; max-height: 125px; overflow: auto; }
-  .online-chapters .online-list li { padding: 0; border: 0; max-width: 100%; }
 }
