@@ -6,6 +6,7 @@
 .mobile-app .top-actions{gap:2px}
 .mobile-app .top-actions .primary{padding-inline:9px}
 .mobile-app .top-actions .primary .svg-icon{display:none}
+.mobile-app #print .print-label{display:none}
 .mobile-app .topbar button{min-width:44px;min-height:44px}
 .mobile-app .topbar .icon-button{display:grid;place-items:center}
 .mobile-app .sidebar,.mobile-app .inspector{

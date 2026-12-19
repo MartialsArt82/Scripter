@@ -14,6 +14,7 @@ function applyAppearance(accent, theme, access) {
   }
   root.style.setProperty('--manuscript-size', access.textSize + 'px');
   root.style.setProperty('--manuscript-leading', access.lineHeight);
+  root.style.setProperty('--manuscript-spacing', access.letterSpacing + 'px');
 }
 
 function projectFields(details = {}) {
@@ -68,6 +69,7 @@ function accessibilityFields(access) {
   return ("<h3>" + esc(t("Barrierefreiheit")) + "</h3>") +
     field(t("Textgröße beim Schreiben"), `<select name="textSize">${options(appearance.textSizes, item => item + ' px', access.textSize)}</select>`) +
     field(t("Zeilenabstand beim Schreiben"), `<select name="lineHeight">${options(appearance.lineHeights, item => item.toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1 }), access.lineHeight)}</select>`) +
+    field(t("Zeichenabstand beim Schreiben"), `<select name="letterSpacing">${options(appearance.letterSpacings, item => item.toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1 }) + ' px', access.letterSpacing)}</select>`) +
     checkbox('highContrast', t("Hohen Kontrast verwenden")) + checkbox('strongFocus', t("Tastaturfokus stärker markieren")) +
     checkbox('reduceMotion', t("Bewegung reduzieren"));
 }

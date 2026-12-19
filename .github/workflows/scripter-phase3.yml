@@ -13,6 +13,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  macos-packages:
+    name: macOS packages for Apple Silicon and Intel
+    if: github.ref == 'refs/heads/codex/server-sync-phase2'
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - name: Build and verify both macOS packages
+        run: |
+          output="$RUNNER_TEMP/scripter-macos"
+          bash tools/release-macos.sh "$output"
+          cd "$output"
+          shasum -a 256 ./*.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Scripter-Online-macOS
+          path: ${{ runner.temp }}/scripter-macos/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
   rpm:
     name: Fedora and Nobara RPM (x86_64)
     if: github.ref == 'refs/heads/codex/server-sync-phase2'

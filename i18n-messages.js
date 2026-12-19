@@ -1,6 +1,9 @@
 'use strict';
 
 globalThis.scripterI18n.loadLanguage("en", {
+  "Drucken": "Print",
+  "Prüfung abschließen": "Finish spell check",
+  "Zeichenabstand beim Schreiben": "Letter spacing while writing",
   " – Sicherung": " – Backup",
   ".scrpt, ZIP oder roman.json öffnen": "Open .scrpt, ZIP or roman.json",
   "/ 1.200 Wörter": "/ 1,200 words",
@@ -432,6 +435,9 @@ globalThis.scripterI18n.loadLanguage("en", {
 });
 
 globalThis.scripterI18n.loadLanguage("fr", {
+  "Drucken": "Imprimer",
+  "Prüfung abschließen": "Terminer la vérification",
+  "Zeichenabstand beim Schreiben": "Espacement des caractères dans l’éditeur",
   " – Sicherung": " – Sauvegarde",
   ".scrpt, ZIP oder roman.json öffnen": "Ouvrir un fichier .scrpt, ZIP ou roman.json",
   "/ 1.200 Wörter": "/ 1 200 mots",
@@ -863,6 +869,9 @@ globalThis.scripterI18n.loadLanguage("fr", {
 });
 
 globalThis.scripterI18n.loadLanguage("es", {
+  "Drucken": "Imprimir",
+  "Prüfung abschließen": "Finalizar la revisión",
+  "Zeichenabstand beim Schreiben": "Espaciado de caracteres al escribir",
   " – Sicherung": " – Copia de seguridad",
   ".scrpt, ZIP oder roman.json öffnen": "Abrir .scrpt, ZIP o roman.json",
   "/ 1.200 Wörter": "/ 1200 palabras",
@@ -1294,6 +1303,9 @@ globalThis.scripterI18n.loadLanguage("es", {
 });
 
 globalThis.scripterI18n.loadLanguage("pt", {
+  "Drucken": "Imprimir",
+  "Prüfung abschließen": "Concluir a revisão",
+  "Zeichenabstand beim Schreiben": "Espaçamento entre caracteres ao escrever",
   " – Sicherung": " – Backup",
   ".scrpt, ZIP oder roman.json öffnen": "Abrir .scrpt, ZIP ou roman.json",
   "/ 1.200 Wörter": "/ 1.200 palavras",

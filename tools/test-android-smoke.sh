@@ -115,4 +115,13 @@ tap_widget 'Online-Projekte'
 find_widget 'Anmelden' >/dev/null
 tap_widget 'Zur lokalen Schreibwerkstatt'
 find_widget 'Navigation öffnen' >/dev/null
+tap_widget 'Drucken'
+timeout 35 bash -c '
+  until adb -s "$1" shell dumpsys activity activities |
+      grep -Eq "ResumedActivity:.*com[.]android[.]printspooler"; do
+    sleep 1
+  done
+' wait "$serial"
+adb -s "$serial" shell input keyevent 4
+echo 'Android opened the system print dialog from the toolbar.'
 echo 'Android emulator opened the online account screen through the native bridge and returned to the local project.'

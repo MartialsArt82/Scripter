@@ -49,7 +49,9 @@
     const project = {
       version: 1, title: String(details.title || '').trim() || scripterI18n.t("Mein Roman"),
       author: '', ...appearance.normalizeProjectStyle(details), active: chapter.id, chapters: [chapter],
-      assets: [], storyboard: [], storyLinks: [], speechRules: [], settings: { lang }
+      assets: [], storyboard: [], storyLinks: [], speechRules: [],
+      settings: { lang, ...appearance.normalizeWriting(preferences().writing ?? details.writing),
+        ...appearance.normalizeBookLayout(details.layout) }
     };
     call('save', { project: id, data: project });
     return selectProject(id);
@@ -100,7 +102,7 @@
     const style = `
       @page{size:${width}mm ${height}mm;margin:${margin}mm;${pageNumbers}}
       ${chapterOnly ? '' : '@page :first{@bottom-center{content:none}}'}
-      body{margin:0;color:${chapterOnly ? '#000' : '#222'};font:${size}/${lineHeight} ${font};overflow-wrap:anywhere}
+      body{margin:0;color:${chapterOnly ? '#000' : '#222'};font:${size}/${lineHeight} ${font};letter-spacing:${access?.letterSpacing ?? 0}px;overflow-wrap:anywhere}
       header{text-align:center;padding-top:26%}header+section,section+section{break-before:page}
       [style*="background-color:"]{-webkit-print-color-adjust:exact;print-color-adjust:exact;forced-color-adjust:none}
       h2,h3{break-after:avoid}p{widows:3;orphans:3;margin:0 0 .7em}
@@ -182,7 +184,8 @@
     flush,
     locations: async () => preferences(),
     saveLocations: async value => {
-      const next = { ...preferences(), uiLanguage: scripterI18n.normalize(value.uiLanguage), access: value.access };
+      const next = { ...preferences(), uiLanguage: scripterI18n.normalize(value.uiLanguage), access: value.access,
+        writing: appearance.normalizeWriting(value.writing) };
       call('savePreferences', next);
       return next;
     },

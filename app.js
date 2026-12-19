@@ -64,6 +64,8 @@ const words = text => String(text).match(trueWords) || [];
 const counts = new Map();
 let state, view = 'editor', saveTimer, toastTimer, selection, modalAction, recording, transcribing = false, projectDialogBusy = false, imports = 0, dragDepth = 0, spellRequest = 0, lookupRequest = 0;
 let dirty = false;
+let writingPreferences;
+let spelling = null;
 
 function decorate(root = document) {
   for (const node of root.querySelectorAll('[data-icon]')) {
@@ -122,8 +124,11 @@ function edited() {
   refreshCommentAnchors();
   item.html = editor.innerHTML === '<br>' ? '' : editor.innerHTML;
   counts.set(item.id, words(editor.innerText).length);
-  $('#spell-result').replaceChildren();
-  spellRequest++;
+  if (spelling?.chapter === item.id) {
+    const remaining = new Set(words(editor.innerText));
+    spelling.terms = spelling.terms.filter(term => remaining.has(term));
+    renderSpelling();
+  }
   refreshMetrics();
   queueSave();
 }
@@ -156,8 +161,7 @@ function renderChapter() {
   $('#intent').value = item.intent || '';
   editor.innerHTML = sanitize(item.html || '', true);
   renderComments();
-  $('#spell-result').replaceChildren();
-  spellRequest++;
+  finishSpelling();
   refreshMetrics();
   renderChapters();
 }
@@ -233,6 +237,7 @@ function countChapter(item) {
 function startProject(next) {
   state = next;
   state.settings = { theme: 'light', font: 'Georgia', zoom: 100, lang: 'de', speech: 'auto', trim: 'trade', margins: 19, size: 11, leading: 1.5, pageNumbers: true, ...state.settings };
+  if (writingPreferences) Object.assign(state.settings, writingPreferences);
   counts.clear();
   for (const item of state.chapters) countChapter(item);
   dirty = false;
@@ -367,9 +372,13 @@ async function settingsDialog() {
     locations.uiLanguage = data.get('uiLanguage');
     locations.access = appearance.normalizeAccess({
       zoom: Number(data.get('zoom')), textSize: Number(data.get('textSize')), lineHeight: Number(data.get('lineHeight')),
+      letterSpacing: Number(data.get('letterSpacing')),
       highContrast: data.has('highContrast'), strongFocus: data.has('strongFocus'), reduceMotion: data.has('reduceMotion')
     });
-    readingAccess = (await window.desk.saveLocations(locations)).access;
+    locations.writing = appearance.normalizeWriting(Object.fromEntries(data));
+    const saved = await window.desk.saveLocations(locations);
+    writingPreferences = saved.writing;
+    readingAccess = saved.access;
     for (const name of ['theme','font','speech']) settings[name] = data.get(name);
     settings.zoom = readingAccess.zoom;
     if (locations.uiLanguage !== scripterI18n.getLanguage()) applyInterfaceLanguage(locations.uiLanguage);
@@ -519,7 +528,7 @@ async function printChapter() {
       title: state.title,
       author: state.author,
       settings: state.settings,
-      editorTypography: { textSize: readingAccess.textSize, lineHeight: readingAccess.lineHeight },
+      editorTypography: readingAccess,
       chapters: [{ title: item.title || t("Ohne Titel"), html: chapterPrintHtml() }]
     };
     await window.desk.publish('print-chapter', printDocument);
@@ -609,10 +618,16 @@ $('#new-chapter').onclick = $('#add-chapter').onclick = () => {
   if (!window.scripterOnlineWorkshop?.addChapter()) newChapter();
 };
 $('#settings').onclick = $('#status-zoom').onclick = () => settingsDialog().catch(errorToast);
-$('#theme').onclick = () => {
-  state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
-  renderPreferences();
-  queueSave();
+$('#theme').onclick = async () => {
+  try {
+    const locations = await window.desk.locations();
+    const theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+    const saved = await window.desk.saveLocations({ ...locations, writing: { ...state.settings, theme } });
+    writingPreferences = saved.writing;
+    Object.assign(state.settings, writingPreferences);
+    renderPreferences();
+    queueSave();
+  } catch (error) { errorToast(error); }
 };
 $('#help').onclick = () => {
   if (!mobile) return window.desk.help().catch(errorToast);
@@ -625,6 +640,9 @@ $('#export').onclick = () => {
   if (!window.scripterOnlineWorkshop?.export()) publicationDialog();
 };
 $('#print-chapter').onclick = printChapter;
+$('#print').onclick = () => {
+  if (!window.scripterOnlineWorkshop?.print()) printChapter();
+};
 $('#preview').onclick = () => {
   if (!mobile) return window.desk.publish('preview', manuscript()).catch(errorToast);
   openModal(t("Satzvorschau"), '<div class="mobile-book">' + window.desk.publicationMarkup(manuscript()) + '</div>');
@@ -754,9 +772,12 @@ for (const button of $$('[data-project]')) button.onclick = async () => {
   }
   if (action === 'new' || action === 'new-cloud') {
     openModal(action === 'new-cloud' ? t("Neues Cloud-Projekt") : t("Neues Projekt"),
-      field(t("Projekttitel"), ("<input name=\"title\" maxlength=\"180\" placeholder=\"" + esc(t("Mein Roman")) + "\" autofocus>")) + projectFields(),
+      field(t("Projekttitel"), ("<input name=\"title\" maxlength=\"180\" placeholder=\"" + esc(t("Mein Roman")) + "\" autofocus>")) + projectFields({ accent: state.accent }),
       async data => {
-        const details = Object.fromEntries(data);
+        const details = {
+          ...Object.fromEntries(data), writing: appearance.normalizeWriting(state.settings),
+          layout: appearance.normalizeBookLayout(state.settings)
+        };
         modal.close();
         await runProjectAction(action, false, details);
         return false;
@@ -869,9 +890,9 @@ function applyInterfaceLanguage(language) {
   renderMaterials();
   renderComments();
   $('#synonyms').replaceChildren();
-  $('#spell-result').replaceChildren();
   lookupRequest++;
-  spellRequest++;
+  if (spelling) renderSpelling();
+  else finishSpelling();
   showView(view);
 }
 $('#use-selection').onclick = () => {
@@ -912,20 +933,38 @@ $('#synonyms').onclick = async event => {
 $('#spell-language').onchange = async event => {
   state.settings.lang = event.target.value;
   editor.lang = state.settings.lang;
-  $('#spell-result').replaceChildren();
-  spellRequest++;
+  finishSpelling();
   queueSave();
   window.desk.spell([], state.settings.lang).catch(errorToast);
 };
+function finishSpelling() {
+  spellRequest++;
+  spelling = null;
+  $('#spell-result').replaceChildren();
+  $('#finish-spelling').hidden = true;
+}
+function renderSpelling() {
+  const result = $('#spell-result');
+  result.innerHTML = spelling.terms.length ? spelling.terms.map(word =>
+    `<button class="spell-word" data-spell="${esc(word)}" type="button">${esc(word)}</button>`).join('') :
+    t("Keine auffälligen Wörter gefunden.");
+}
+$('#finish-spelling').onclick = finishSpelling;
 $('#check-spelling').onclick = async () => {
   const currentRequest = ++spellRequest;
   const candidates = [...new Set(words(editor.innerText).filter(word => /\p{L}/u.test(word)))];
+  spelling = null;
+  $('#finish-spelling').hidden = false;
   $('#spell-result').textContent = t("Prüft …");
   try {
     const suspect = await window.desk.spell(candidates, state.settings.lang);
     if (currentRequest !== spellRequest) return;
-    $('#spell-result').innerHTML = suspect.length ? suspect.map(word => `<button class="spell-word" data-spell="${esc(word)}" type="button">${esc(word)}</button>`).join('') : t("Keine auffälligen Wörter gefunden.");
-  } catch (error) { errorToast(error); $('#spell-result').replaceChildren(); }
+    const remaining = new Set(words(editor.innerText));
+    spelling = { chapter: chapter().id, terms: suspect.filter(term => remaining.has(term)) };
+    renderSpelling();
+  } catch (error) {
+    if (currentRequest === spellRequest) { finishSpelling(); errorToast(error); }
+  }
 };
 $('#spell-result').onclick = async event => {
   const term = event.target.closest('button')?.dataset.spell;
@@ -943,9 +982,10 @@ $('#spell-result').onclick = async event => {
     getSelection().addRange(range);
     node.parentElement.scrollIntoView({ block: 'nearest' });
     rememberSelection();
+    const request = spellRequest;
     try {
       const corrections = await window.desk.suggest(term, state.settings.lang);
-      if (!corrections.length) return;
+      if (request !== spellRequest || !corrections.length) return;
       if (selection?.text === term) {
         const target = selection;
         openModal(t("Rechtschreibung"), field(t("Vorschlag für „{word}“", { word: term }), '<select name="replacement">' + corrections.map(value => option(value,value)).join('') + '</select>'), data => {
@@ -1062,6 +1102,7 @@ document.addEventListener('keydown', async event => {
 decorate();
 Promise.all([window.desk.get(), window.desk.locations()]).then(([project, locations]) => {
   readingAccess = appearance.normalizeAccess(locations.access);
+  writingPreferences = locations.writing;
   applyInterfaceLanguage(locations.uiLanguage);
   startProject(project);
 }).catch(errorToast);

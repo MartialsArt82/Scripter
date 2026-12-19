@@ -2,11 +2,13 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const { mkdtempSync, writeFileSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { app } = require('electron');
+const { app, dialog, ipcMain } = require('electron');
 const { setTimeout: delay } = require('node:timers/promises');
+const { bookHtml } = require('../core.cjs');
 
 function onlineFixture() {
   const origin = 'https://workshop.example';
@@ -51,8 +53,12 @@ function onlineFixture() {
 }
 
 async function run() {
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'scripter-desktop-test-'));
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'scripter-desktop-test-'));
   process.env.ROMAN_TEST_DIR = profile;
+  writeFileSync(path.join(profile, 'fenster.json'),
+    JSON.stringify({ bounds: { x: 20, y: 30, width: 720, height: 560 }, maximized: false }));
+  writeFileSync(path.join(profile, 'speicherorte.json'),
+    JSON.stringify({ access: { zoom: 110, textSize: 23, lineHeight: 1.9, letterSpacing: 0.4 }, writing: { theme: 'dark', font: 'Courier Prime' } }));
   const fixture = onlineFixture();
   app.setAppPath(path.resolve(__dirname, '..'));
   const smoke = new Promise((resolve, reject) => {
@@ -75,8 +81,55 @@ async function run() {
             await delay(100);
           }
           assert.ok(await js("Boolean(document.querySelector('#chapter-list .chapter-row'))"));
+          assert.equal(window.getBounds().width, 720);
+          await waitFor("document.documentElement.dataset.theme === 'dark' && getComputedStyle(document.querySelector('#manuscript')).letterSpacing === '0.4px'");
+          window.setBounds({ width: 690, height: 530 });
+          await waitFor("innerWidth < 700 && document.querySelector('.workspace').scrollWidth <= document.querySelector('.workspace').clientWidth");
+          await delay(350);
+          assert.equal(JSON.parse(await fs.readFile(path.join(profile, 'fenster.json'), 'utf8')).bounds.width, 690);
           const original = await js("document.querySelector('#manuscript').textContent");
           assert.ok(original.length);
+          const printed = [];
+          ipcMain.removeHandler('publish');
+          ipcMain.handle('publish', (_event, format, manuscript) => { printed.push({ format, manuscript }); return true; });
+          ipcMain.removeHandler('spell');
+          ipcMain.handle('spell', (_event, words) => words.filter(word => word.startsWith('Fehler')));
+          ipcMain.removeHandler('suggest');
+          ipcMain.handle('suggest', () => ['Korrektur']);
+          await js(`(() => {
+            const editor = document.querySelector('#manuscript');
+            editor.innerHTML = '<p><span style="background-color:rgb(255,234,151)"><b>Fehlerwort</b></span> Fehlertext</p>';
+            editor.dispatchEvent(new Event('input'));
+            document.querySelector('#print').click();
+          })()`);
+          await waitFor("!printingChapter");
+          assert.equal(printed.length, 1);
+          const [{ format, manuscript }] = printed;
+          assert.equal(format, 'print-chapter');
+          const print = bookHtml(manuscript, manuscript.chapters, manuscript.settings, true, true);
+          assert.match(print, /font: 23px\/1\.9 "Courier Prime"/);
+          assert.match(print, /letter-spacing: 0\.4px/);
+          assert.match(print, /background-color: rgb\(255, 234, 151\)/);
+          assert.match(print, /<b>Fehlerwort<\/b>/);
+          for (const modifier of ['ctrlKey', 'metaKey']) {
+            await js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ${modifier}: true, cancelable: true }))`);
+            await waitFor("!printingChapter");
+          }
+          assert.equal(printed.length, 3);
+          await js("document.querySelector('#check-spelling').click()");
+          await waitFor("document.querySelectorAll('#spell-result [data-spell]').length === 2");
+          await js("document.querySelector('[data-spell=Fehlerwort]').click()");
+          await waitFor("document.querySelector('#modal').open");
+          await js("document.querySelector('#confirm-modal').click()");
+          await waitFor("!document.querySelector('#modal').open");
+          assert.equal(await js("document.querySelector('#spell-result button')?.textContent"), 'Fehlertext');
+          await js("document.querySelector('#finish-spelling').click()");
+          assert.equal(await js("document.querySelector('#spell-result').textContent"), '');
+          await js(`(() => {
+            const editor = document.querySelector('#manuscript');
+            editor.textContent = ${JSON.stringify(original)};
+            editor.dispatchEvent(new Event('input'));
+          })()`);
           const online = await js(`(() => {
             document.querySelector('#project-menu').click();
             document.querySelector('#online-workspace').click();
@@ -138,6 +191,17 @@ async function run() {
           await js("document.querySelector('#online-project-actions button:last-child').click()");
           await waitFor("document.querySelector('#online-editor-view').hidden && !document.querySelector('#editor-view').hidden");
           assert.equal(await js("document.querySelector('#manuscript').textContent"), original);
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath: path.join(profile, 'new.scrpt') });
+          await js(`(() => {
+            state.accent = 'berry';
+            state.settings.size = 17;
+            document.querySelector('[data-project=new]').click();
+            document.querySelector('#confirm-modal').click();
+          })()`);
+          await waitFor("state.title === 'new'");
+          assert.equal(await js("state.settings.font"), 'Courier Prime');
+          assert.equal(await js("state.settings.size"), 17);
+          assert.equal(await js("state.accent"), 'berry');
           console.log(`Scripter native smoke passed on ${process.platform} ${process.arch} (Electron ${process.versions.electron})`);
           resolve();
         } catch (error) { reject(error); }

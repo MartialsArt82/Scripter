@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, session, shell, safeStorage } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, net, protocol, screen, session, shell, safeStorage } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -8,7 +8,7 @@ const { pathToFileURL } = require('node:url');
 const { makeOnlineBridge } = require('./online-desktop.cjs');
 const { randomUUID } = require('node:crypto');
 const { applySpeechRules, voiceHints } = require('./speech.cjs');
-const { normalizeAccess } = require('./appearance.js');
+const { normalizeAccess, normalizeWriting, normalizeBookLayout } = require('./appearance.js');
 const { productName, version } = require('./package.json');
 const ui = require('./i18n.js');
 require('./i18n-messages.js');
@@ -143,7 +143,9 @@ async function importZip(filename) {
 }
 async function createPackage(filename, title, style) {
   const dir = await workingFolder();
-  const raw = JSON.stringify(project(title, false, style, t("Kapitel") + " 1"), null, 2);
+  const next = project(title, false, style, t("Kapitel") + " 1");
+  Object.assign(next.settings, normalizeWriting(locations.writing ?? style?.writing), normalizeBookLayout(style?.layout));
+  const raw = JSON.stringify(next, null, 2);
   try {
     await fsp.mkdir(path.join(dir, 'Material'));
     await fsp.writeFile(path.join(dir, 'roman.json'), raw, { flag: 'wx' });
@@ -190,6 +192,7 @@ function normalizeLocations(value) {
     uiLanguage: ui.normalize(value?.uiLanguage),
     provider: cloudProviders.has(value?.provider) ? value.provider : 'google',
     access: normalizeAccess(value?.access),
+    ...(value?.writing ? { writing: normalizeWriting(value.writing) } : {}),
     clouds: Object.fromEntries([...cloudProviders].map(key => [key, knownPath(value?.clouds?.[key])]))
   };
 }
@@ -378,7 +381,7 @@ async function insertable(id) {
     if (temp) await fsp.rm(temp, { recursive: true, force: true });
   }
 }
-async function withPrintDocument(html, action) {
+async function withPrintDocument(html, action, visible = false) {
   const temp = await tempDir();
   const win = new BrowserWindow({ parent: main, show: false, webPreferences: { javascript: false, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -387,6 +390,7 @@ async function withPrintDocument(html, action) {
     const filename = path.join(temp, 'buch.html');
     await fsp.writeFile(filename, html);
     await win.loadFile(filename);
+    if (visible) win.show();
     return await action(win.webContents);
   } finally {
     if (!win.isDestroyed()) win.destroy();
@@ -425,11 +429,11 @@ function printChapter(manuscript) {
   const html = bookHtml({ ...manuscript, title: item.title }, [item], { ...manuscript.settings, trim: 'a4' }, true, true);
   if (isLinux) return printLinuxChapter(html, item.title);
   return withPrintDocument(html, contents => new Promise((resolve, reject) => {
-    contents.print({ pageSize: 'A4', printBackground: true }, (success, reason) => {
-      if (success || /cancel/i.test(reason)) resolve(success);
+    contents.print({ silent: false, color: true, pageSize: 'A4', margins: { marginType: 'none' }, printBackground: true }, (success, reason) => {
+      if (success || /cancel/i.test(reason ?? '')) resolve(success);
       else reject(new Error(t("Das Kapitel konnte nicht gedruckt werden.")));
     });
-  }));
+  }), isMac);
 }
 async function publish(format, manuscript) {
   if (format === 'print-chapter') return printChapter(manuscript);
@@ -481,6 +485,45 @@ async function publish(format, manuscript) {
   return true;
 }
 
+function savedWindowOptions(filename) {
+  let saved;
+  try { saved = JSON.parse(fs.readFileSync(filename, 'utf8')); } catch {}
+  const bounds = saved?.bounds;
+  const valid = bounds && ['x', 'y', 'width', 'height'].every(key => Number.isInteger(bounds[key])) &&
+    bounds.width > 0 && bounds.height > 0;
+  const area = (valid ? screen.getDisplayMatching(bounds) : screen.getPrimaryDisplay()).workArea;
+  const width = Math.min(area.width, Math.max(640, valid ? bounds.width : 1540));
+  const height = Math.min(area.height, Math.max(480, valid ? bounds.height : 960));
+  return {
+    width, height,
+    x: valid ? Math.max(area.x, Math.min(bounds.x, area.x + area.width - width)) : area.x + Math.floor((area.width - width) / 2),
+    y: valid ? Math.max(area.y, Math.min(bounds.y, area.y + area.height - height)) : area.y + Math.floor((area.height - height) / 2),
+    maximized: saved?.maximized === true,
+    fullscreen: saved?.fullscreen === true
+  };
+}
+
+function rememberWindow(win, filename) {
+  let timer;
+  function write() {
+    clearTimeout(timer);
+    if (win.isDestroyed() || win.isMinimized()) return;
+    try {
+      atomic(filename, JSON.stringify({
+        bounds: win.getNormalBounds(), maximized: win.isMaximized(), fullscreen: win.isFullScreen()
+      }));
+    } catch (error) { console.warn('Could not save Scripter window:', error.code); }
+  }
+  for (const event of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
+    win.on(event, () => {
+      clearTimeout(timer);
+      timer = setTimeout(write, 200);
+    });
+  }
+  win.on('close', write);
+  win.on('closed', () => clearTimeout(timer));
+}
+
 app.on('second-instance', () => { if (main) { if (main.isMinimized()) main.restore(); main.focus(); } });
 app.whenReady().then(async () => {
   registry = path.join(app.getPath('userData'), 'zuletzt.json');
@@ -500,7 +543,12 @@ app.whenReady().then(async () => {
     if (fs.existsSync(path.join(dir, 'roman.json'))) load(dir, !unavailableProject);
     else initialize(dir, 'Der letzte Sommer', true, !unavailableProject);
   }
-  main = new BrowserWindow({ width: 1540, height: 960, minWidth: 750, minHeight: 620, frame: !isLinux, backgroundColor: '#f6f5ef', title: productName + ' ' + version, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: true } });
+  const windowFile = path.join(app.getPath('userData'), 'fenster.json');
+  const { maximized, fullscreen, ...bounds } = savedWindowOptions(windowFile);
+  main = new BrowserWindow({ ...bounds, minWidth: Math.min(bounds.width, 640), minHeight: Math.min(bounds.height, 480), frame: !isLinux, backgroundColor: '#f6f5ef', title: productName + ' ' + version, autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: true } });
+  if (maximized) main.maximize();
+  if (fullscreen) main.setFullScreen(true);
+  rememberWindow(main, windowFile);
   registerWindowState(main);
   let allowClose = false;
   let closing = false;

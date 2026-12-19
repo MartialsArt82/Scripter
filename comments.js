@@ -36,11 +36,11 @@ const commentPrintColors = {
   green: '#ceebc9', orange: '#ffdec3', violet: '#e9daf7'
 };
 
-function chapterPrintHtml() {
+function chapterPrintHtml(html = editor.innerHTML, comments = activeComments(), showResolved = showResolvedComments.checked) {
   const template = document.createElement('template');
-  template.innerHTML = sanitize(editor.innerHTML, true);
-  const colors = new Map(activeComments()
-    .filter(comment => !comment.resolved || showResolvedComments.checked)
+  template.innerHTML = sanitize(html, true);
+  const colors = new Map(comments
+    .filter(comment => !comment.resolved || showResolved)
     .map(comment => [comment.id, comment.color]));
   for (const mark of template.content.querySelectorAll('[data-comment-id]')) {
     const color = colors.get(mark.dataset.commentId);

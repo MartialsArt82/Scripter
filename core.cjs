@@ -56,7 +56,7 @@ function bookHtml(meta, chapters, settings, print = false, chapterOnly = false) 
   ${fontFaces}
   @page {size: ${width}mm ${height}mm; margin: ${margin}mm; ${pageNumbers}}
   ${chapterOnly ? '' : '@page :first { @bottom-center { content: none; } }'}
-  body { margin: 0; color: ${chapterOnly ? '#000' : '#1c1d1b'}; font: ${fontSize}/${lineHeight} ${font}; overflow-wrap: anywhere; }
+  body { margin: 0; color: ${chapterOnly ? '#000' : '#1c1d1b'}; font: ${fontSize}/${lineHeight} ${font}; letter-spacing: ${access?.letterSpacing ?? 0}px; overflow-wrap: anywhere; }
   .front { text-align: center; padding-top: 26%; }
   h1,h2,h3 { line-height: 1.15; break-after: avoid; }
   h1 { font-size: 2.25em; } h2 { font-size: 1.65em; margin: 1em 0 1.6em; } h3{font-size:1.25em}

@@ -37,6 +37,7 @@ const appearance = (() => {
   const zoomLevels = [75,85,95,100,110,125,150,175,200];
   const textSizes = Array.from({ length: 30 }, (_, index) => 7 + index);
   const lineHeights = Array.from({ length: 14 }, (_, index) => (11 + index) / 10);
+  const letterSpacings = Array.from({ length: 21 }, (_, index) => (index - 5) / 10);
   const normalizeProjectStyle = input => ({
     category: Object.hasOwn(categories, input?.category) ? input.category : 'general',
     accent: Object.hasOwn(colors, input?.accent) ? input.accent : 'forest'
@@ -45,11 +46,26 @@ const appearance = (() => {
     zoom: zoomLevels.includes(input?.zoom) ? input.zoom : null,
     textSize: textSizes.includes(input?.textSize) ? input.textSize : 18,
     lineHeight: lineHeights.includes(input?.lineHeight) ? input.lineHeight : 1.8,
+    letterSpacing: letterSpacings.includes(input?.letterSpacing) ? input.letterSpacing : 0,
     highContrast: input?.highContrast === true,
     strongFocus: input?.strongFocus === true,
     reduceMotion: input?.reduceMotion === true
   });
   const fontStack = name => Object.hasOwn(fonts, name) ? fonts[name] : fonts.Georgia;
-  return { categories, colors, fonts, bundledFonts, commentColors, zoomLevels, textSizes, lineHeights, normalizeProjectStyle, normalizeAccess, fontStack };
+  const normalizeWriting = input => ({
+    theme: input?.theme === 'dark' ? 'dark' : 'light',
+    font: Object.hasOwn(fonts, input?.font) ? input.font : 'Georgia'
+  });
+  const normalizeBookLayout = input => {
+    const within = (value, min, max, fallback) => typeof value === 'number' && value >= min && value <= max ? value : fallback;
+    return {
+      trim: ['trade', 'pocket', 'a5', 'a4', 'us'].includes(input?.trim) ? input.trim : 'trade',
+      margins: within(input?.margins, 11, 35, 19),
+      size: within(input?.size, 8, 20, 11),
+      leading: within(input?.leading, 1.1, 2.2, 1.5),
+      pageNumbers: input?.pageNumbers !== false
+    };
+  };
+  return { categories, colors, fonts, bundledFonts, commentColors, zoomLevels, textSizes, lineHeights, letterSpacings, normalizeProjectStyle, normalizeAccess, normalizeWriting, normalizeBookLayout, fontStack };
 })();
 if (typeof module !== 'undefined') module.exports = appearance;

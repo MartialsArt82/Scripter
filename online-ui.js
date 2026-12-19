@@ -1113,8 +1113,8 @@
     const content = chapter.writing ?? chapter.draft?.content ?? manuscript(chapter.item);
     await window.desk.publish('print-chapter', {
       title: project.title, author: index.author || '', settings: state.settings,
-      editorTypography: { textSize: readingAccess.textSize, lineHeight: readingAccess.lineHeight },
-      chapters: [{ title: content.title || t('Ohne Titel'), html: sanitize(content.html) }]
+      editorTypography: readingAccess,
+      chapters: [{ title: content.title || t('Ohne Titel'), html: chapterPrintHtml(content.html, chapter.comments ?? [], false) }]
     });
   }
 
@@ -1209,6 +1209,12 @@
       task(exportOnlineProject);
       return true;
     },
+    print() {
+      if (!workshopOpen()) return false;
+      if (!connected) say('offline');
+      else if (chapter) task(printOnlineChapter);
+      return true;
+    },
     projectAction(action) {
       if (!workshopOpen()) return false;
       if (action === 'meta') {
@@ -1241,7 +1247,7 @@
     if (!shortcut) return;
     if (key === 'p' || key === 's') event.preventDefault();
     if (key === 's' && !event.repeat) task(refreshFromWorkshop);
-    if (key === 'p' && !event.repeat) task(printOnlineChapter);
+    if (key === 'p' && !event.repeat) window.scripterOnlineWorkshop.print();
   }, true);
   function translateEntry() {
     entry.querySelector('[data-online-label]').textContent = ui('online');
