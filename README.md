@@ -29,7 +29,7 @@ Für Android lade unter **Artifacts** das ZIP **Scripter-Online-Android** aus ei
 
 Öffne **Online-Projekte** im Projektmenü oder melde dich unter **Kapitel hinzufügen** an. Beim Öffnen eines Online-Projekts zeigt die Schreibwerkstatt eine Weltkugel am Projekt, die Online-Kapitel in der Seitenleiste und den Synchronisationsstand oben rechts. Die Serveradresse ist auf `https://scripter.pwserver.ipv64.de` vorbelegt und lässt sich vor der Anmeldung ändern.
 
-- **Konto:** Registriere dich mit einer Einladung, falls der Server eine verlangt. Öffne den Link aus der E-Mail im Browser oder füge ihn unter **E-Mail bestätigen** ein, um das Passwort festzulegen. Eine Projekteinladung fügst du nach der Anmeldung unter **Einladung annehmen** ein.
+- **Konto:** Für die freie Registrierung gibst du E-Mail-Adresse, Anzeigenamen und zweimal dein Passwort ein. Füge zum Abschluss den Bestätigungslink aus der E-Mail in Scripter ein oder öffne ihn im Browser und setze das Passwort dort. Projekteinladungen kannst du nach der Anmeldung in den Kontoeinstellungen annehmen. Bei bestehenden Installationen aktiviert der Serverbetreiber die freie Registrierung mit `SCRIPTER_PUBLIC_REGISTRATION=true` und eingerichtetem SMTP.
 - **Projekte:** Lege ein Online-Projekt an oder lade eine bestehende SCRPT-Datei hoch. Der Upload erzeugt eine getrennte Online-Kopie. Eine heruntergeladene SCRPT-Datei lässt sich über **Projekt öffnen** wieder lokal bearbeiten.
 - **Zusammenarbeit:** Eigentümer finden die Projektverwaltung und Kapitelrechte direkt unter der Kapitelliste. Kapitel mit Leserecht ohne Bearbeitungsrecht sind ausgegraut und lassen sich öffnen. Ein aktueller Server zeigt für gesperrte Kapitel nur neutrale, nicht anklickbare Platzhalter. Storyboard, Materialien und Versionshistorie folgen den Serverrechten.
 - **Offline:** Bereits geladene Kapitel bleiben auf dem Gerät verfügbar. Der Editor speichert Änderungen zuerst als lokalen Entwurf und synchronisiert zwischen Bearbeitungsschritten automatisch. **Synchronisieren** oder **Strg+S** beziehungsweise **⌘S** stößt den Abgleich sofort an. Unter **Entwürfe und Konflikte** kannst du lokale und aktuelle Serverfassungen vergleichen und eine Änderung bewusst neu vorbereiten.
@@ -39,6 +39,8 @@ Die lokale Schreibwerkstatt bietet weiterhin Diktat, Wörterbuch, ausführlichen
 Die Backend-Tests stehen in [server/README.md](server/README.md). Die Client-Tests für Entwürfe, Revisionen, Einladungen und den Electron-Sitzungsspeicher laufen mit `node --test tools/test-online.cjs`.
 
 ## Portable Pakete erstellen
+
+**Nach Updates suchen** prüft beim Start sowie auf Wunsch die jüngste offizielle Version unter [GitHub Releases](https://github.com/MartialsArt82/Scripter/releases). Die Schaltfläche **Jetzt aktualisieren** öffnet das passende Paket oder die Release-Seite. Linux-Nutzer wählen dort RPM, DEB oder das portable Paket für ihre Distribution. Der Versionsvergleich ignoriert Downloads aus Entwicklungsbranches. Der Raspberry Pi kann veröffentlichte Pakete zusätzlich auf dem USB-Speicher spiegeln. Die App verwendet GitHub als Quelle.
 
 `tools/pack.cjs` sammelt die App-Dateien und die installierten JavaScript-Laufzeitabhängigkeiten in einem Electron-ASAR. Browser- und Pandoc-Archive stammen aus den offiziellen Veröffentlichungen. Das Python-Skript entpackt die Plattformarchive, ergänzt die App und signiert die macOS-Variante auf macOS ad hoc. Entpackte Arbeitsdateien bleiben im Build-Ordner.
 

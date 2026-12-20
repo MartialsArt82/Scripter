@@ -3,6 +3,22 @@
 globalThis.scripterOnlineText = (() => {
   // German, English, French, Spanish, Portuguese.
   const messages = {
+    repeatPassword: ["Passwort wiederholen", "Repeat password", "Répéter le mot de passe", "Repetir la contraseña", "Repetir a palavra-passe"],
+    oldPassword: ["Altes Passwort", "Current password", "Mot de passe actuel", "Contraseña actual", "Palavra-passe atual"],
+    passwordMismatch: ["Die Passwörter stimmen nicht überein.", "The passwords do not match.", "Les mots de passe ne correspondent pas.", "Las contraseñas no coinciden.", "As palavras-passe são diferentes."],
+    weakPassword: ["Schwach", "Weak", "Faible", "Débil", "Fraca"],
+    fairPassword: ["Mittel", "Fair", "Moyen", "Aceptable", "Razoável"],
+    strongPassword: ["Stark", "Strong", "Fort", "Fuerte", "Forte"],
+    finishRegistration: ["Registrierung abschließen", "Complete registration", "Terminer l’inscription", "Finalizar el registro", "Concluir o registo"],
+    registrationMail: ["Prüfe dein Postfach. Füge hier den Bestätigungslink ein oder öffne ihn im Browser und vergib dein Passwort dort.", "Check your inbox. Paste the confirmation link here, or open it in your browser and choose your password there.", "Consultez votre messagerie. Collez le lien ici ou ouvrez-le dans le navigateur pour définir votre mot de passe.", "Consulta tu correo. Pega el enlace aquí o ábrelo en el navegador para definir tu contraseña.", "Verifique a sua caixa de correio. Cole a ligação aqui ou abra-a no navegador para definir a palavra-passe."],
+    registrationClosed: ["Dieser Server hat die freie Registrierung deaktiviert.", "This server has disabled open registration.", "Ce serveur a désactivé les inscriptions libres.", "Este servidor ha desactivado el registro abierto.", "Este servidor desativou o registo aberto."],
+    forgotPassword: ["Passwort vergessen?", "Forgot your password?", "Mot de passe oublié ?", "¿Olvidaste tu contraseña?", "Esqueceu a palavra-passe?"],
+    checkUpdates: ["Nach Updates suchen", "Check for updates", "Rechercher des mises à jour", "Buscar actualizaciones", "Procurar atualizações"],
+    upToDate: ["Du bist auf dem aktuellen Stand.", "You’re up to date.", "Votre application est à jour.", "Tu aplicación está al día.", "A aplicação está atualizada."],
+    updateAvailable: ["Update verfügbar", "Update available", "Mise à jour disponible", "Actualización disponible", "Atualização disponível"],
+    updateNow: ["Jetzt aktualisieren", "Update now", "Mettre à jour maintenant", "Actualizar ahora", "Atualizar agora"],
+    skipUpdate: ["Diese Version überspringen", "Skip this version", "Ignorer cette version", "Omitir esta versión", "Ignorar esta versão"],
+    updateUnavailable: ["Die Update-Prüfung ist gerade nicht möglich.", "Unable to check for updates right now.", "Impossible de rechercher des mises à jour pour le moment.", "No se pueden buscar actualizaciones ahora.", "Não é possível procurar atualizações agora."],
     online: ['Online-Projekte', 'Online projects', 'Projets en ligne', 'Proyectos en línea', 'Projetos online'],
     local: ['Zur lokalen Schreibwerkstatt', 'Return to local workspace', 'Retour à l’atelier local', 'Volver al espacio local', 'Voltar à área local'],
     account: ['Kontoeinstellungen', 'Account settings', 'Paramètres du compte', 'Ajustes de cuenta', 'Definições da conta'],

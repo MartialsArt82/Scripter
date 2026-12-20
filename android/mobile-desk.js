@@ -180,7 +180,8 @@
       const id = available.find(project => project.id === prefs.active)?.id || available[0]?.id;
       return id ? selectProject(id) : newProject();
     },
-    identity: async () => ({ name: 'Scripter', version: native.platform(), window: { linuxControls: false } }),
+    identity: async () => ({ name: 'Scripter', version: native.platform(), platform: 'android', window: { linuxControls: false } }),
+    latestRelease: () => request('online', { operation: 'latestRelease', args: {} }),
     flush,
     locations: async () => preferences(),
     saveLocations: async value => {

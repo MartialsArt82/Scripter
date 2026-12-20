@@ -637,7 +637,28 @@ app.whenReady().then(async () => {
   handle('online-web-link', url => shell.openExternal(webAddress(url)));
   handle('get', () => state);
   handle('unavailable-project', () => unavailableProject);
-  handle('identity', () => ({ name: productName, version, window: describeWindow(main) }));
+  handle('identity', () => ({ name: productName, version, platform: process.platform, arch: process.arch, window: describeWindow(main) }));
+  handle('latest-release', async () => {
+    const url = 'https://api.github.com/repos/MartialsArt82/Scripter/releases/latest';
+    const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000),
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Scripter-Update' } });
+    if (!response.ok || !response.body) throw new Error('update_unavailable');
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 1024 * 1024) {
+        await reader.cancel();
+        throw new Error('update_unavailable');
+      }
+      chunks.push(value);
+    }
+    const release = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return { tag_name: release.tag_name, assets: release.assets?.map(({ name }) => ({ name })) };
+  });
   handle('save', save);
   handle('wait-for-archive', () => archiveSession?.sync());
   ipcMain.on('flush', (event, draft) => {

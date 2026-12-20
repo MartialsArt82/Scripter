@@ -10,6 +10,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 14px clamp(14px, 3vw, 26px);
   border-bottom: 1px solid var(--line);
@@ -19,6 +20,12 @@
 #online-status { padding: 7px clamp(14px, 3vw, 26px); min-height: 34px; color: var(--muted); }
 #online-status[data-error=true] { color: var(--text); background: var(--line); font-weight: 650; }
 #online-content { flex: 1; min-height: 0; overflow: auto; padding: 0 clamp(14px, 3vw, 26px) 25px; }
+.password-strength { display: grid; gap: 3px; }
+.password-strength meter { width: 100%; height: 12px; }
+.password-strength meter::-webkit-meter-bar { background: var(--line); border: 0; }
+.password-strength[data-strength="1"] meter::-webkit-meter-optimum-value { background: #d44343; }
+.password-strength[data-strength="2"] meter::-webkit-meter-optimum-value { background: #d9a628; }
+.password-strength[data-strength="3"] meter::-webkit-meter-optimum-value { background: #339458; }
 #online-content h3 { margin: 16px 0 8px; overflow-wrap: anywhere; }
 .online-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .online-actions:empty { display: none; }

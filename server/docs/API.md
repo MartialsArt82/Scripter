@@ -23,6 +23,8 @@ Registrierte Personen können die ursprüngliche Einladung nach E-Mail-Verifizie
 
 Eine erfolgreiche Vormerkung belegt einen Einladungsplatz bis zu 30 Minuten. Nach E-Mail-Bestätigung hält ein Projektlink den Platz für die ausdrückliche Annahme bis zu 24 Stunden, jeweils höchstens bis zum Ablauf der Einladung. Registrierungseinladungen werden mit der Bestätigung verbraucht. Widerruf, Rotation und Ablauf geben Platz und Vormerkung frei.
 
+Mit `SCRIPTER_PUBLIC_REGISTRATION=true` beginnt die Registrierung ohne Einladung. Die Schreibwerkstatt sendet zunächst nur E-Mail-Adresse und Anzeigenamen. Beim Abschluss sendet sie den Bestätigungscode, das neue Passwort und die erwartete E-Mail-Adresse. Eine abweichende Adresse lehnt die API ab. Die browserbasierte Passwortvergabe kann den einmaligen Code direkt aus dem Mail-Link übernehmen.
+
 `chapter_scope` ist standardmäßig `none`. `all` gewährt die mit `initial_access` gewählte Stufe oder den Rollen-Höchstwert, auch für spätere Kapitel. `selected` erfordert ein Objekt `chapters` mit Kapitel-ID und Stufe. Die Einlösung übernimmt nur darin enthaltene aktive Kapitel. Alle übrigen und künftigen Kapitel starten bei `none`. Die Rollenobergrenze gilt für jede Einzelstufe. Die Einladungsliste enthält `default_level` und die begrenzten Freigaben als numerische Stufen (0–3).
 
 ## Serveridentität und Restore

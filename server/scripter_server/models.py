@@ -32,6 +32,7 @@ class TokenInput(Input):
 
 
 class RegistrationFinish(TokenInput):
+    email: EmailStr | None = None
     password: Password
     name: Title | None = None
 

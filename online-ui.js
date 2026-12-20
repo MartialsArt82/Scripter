@@ -55,8 +55,8 @@
       invalid_credentials: 'signInAgain', sign_out_first: 'signOutFirst', chapter_not_cached: 'noCache',
       draft_exists: 'occupied', generation_changed: 'migration', server_changed: 'migration',
       invalid_or_expired_token: 'invalidLink', invalid_or_expired_invitation: 'invalidLink',
-      invalid_input: 'invalidInput', invitation_required: 'invalidInput', file_limit: 'limit',
-      online_unavailable: 'unavailable'
+      invalid_input: 'invalidInput', file_limit: 'limit',
+      online_unavailable: 'unavailable', password_mismatch: 'passwordMismatch', invitation_required: 'registrationClosed'
     };
     return messages[code] || ({ 400: 'invalidInput', 401: 'signInAgain', 403: 'permission', 404: 'permission',
       409: 'stale', 413: 'limit', 415: 'invalidInput', 422: 'invalidInput', 429: 'rate', 507: 'limit' })[error.status] || 'unavailable';
@@ -104,6 +104,7 @@
   function showOnlineDialog() {
     $('#online-title').textContent = ui('online');
     $('#close-online').textContent = ui(workshopOpen() ? 'returnToProject' : 'local');
+    $('#back-online').textContent = '‹ ' + ui('back');
     if (!dialog.open) dialog.showModal();
   }
 
@@ -154,6 +155,18 @@
   }
   const token = (data, name, purpose = name) => invitationCode(data.get(name) || '', profile.origin, purpose);
 
+  function newPasswordFields() {
+    return field('newPassword', password('password', true)) +
+      '<div class="password-strength"><meter min="0" max="3" value="0" hidden></meter><small></small></div>' +
+      field('repeatPassword', password('repeat', true));
+  }
+
+  function matchingPassword(data) {
+    const value = data.get('password');
+    if (value !== data.get('repeat')) throw new OnlineError(400, 'password_mismatch');
+    return value;
+  }
+
   async function showAccount() {
     commands = new Map();
     const account = profile.account;
@@ -168,14 +181,18 @@
         say('saved');
       });
     if (account) {
-      template(controls(button('back', showProjects)) + '<p>' + esc(account.name) + '</p>' + originForm +
-        (!profile.durable ? '<p>' + esc(ui('sessionOnly')) + '</p>' : '') +
-        section('changePassword', form('changePassword', field('password', password('current')) + field('newPassword', password('password', true)),
-          async data => {
-            response(await bridge('password', Object.fromEntries(data)));
-            await clearIdentity();
-            say('saved');
-          })) + controls(button('signOut', () => signOut(false)), button('signOutAll', () => signOut(true)),
+      template('<h3>' + esc(account.name) + '</h3>' +
+        controls(button('changePassword', showPasswordChange), button('accept', showAcceptInvitation),
+          ...(project && canManage() ? [button('invite', showInvitations)] : []),
+          button('checkUpdates', () => {
+            if (workshopOpen() && index) {
+              drawProject();
+              renderWorkshopStatus();
+            } else closeWorkshop();
+            return checkForUpdates(true, () => accountButton.click());
+          })) +
+        section('server', originForm) + (!profile.durable ? '<p>' + esc(ui('sessionOnly')) + '</p>' : '') +
+        controls(button('signOut', () => signOut(false)), button('signOutAll', () => signOut(true)),
           button('forget', async () => { await bridge('forget'); await clearIdentity(); })), 'account');
       return;
     }
@@ -183,31 +200,71 @@
       response(await bridge('login', Object.fromEntries(data)));
       await start();
     });
-    const registration = form('register', field('email', email()) + field('name', input('name', '', 'required maxlength="180"')) +
-      field('inviteOptional', link('invitation', true)), async data => {
-      await api('/auth/register', 'POST', { email: data.get('email'), name: data.get('name'),
-        ...(data.get('invitation') ? { invitation: token(data, 'invitation', 'invite') } : {}) });
-      say('mailSent');
-    });
-    const verify = form('verify', field('link', link('verify')) + field('name', input('name', '', 'maxlength="180"')) +
-      field('newPassword', password('password', true)), async data => {
-      await api('/auth/verify', 'POST', { token: token(data, 'verify'), password: data.get('password'),
-        ...(data.get('name') ? { name: data.get('name') } : {}) });
+    template(signIn + controls(button('register', showRegistration),
+      button('forgotPassword', () => showResetRequest(panel.querySelector('[name="email"]').value))) +
+      section('server', originForm), 'account');
+  }
+
+  function showRegistration() {
+    commands = new Map();
+    template(heading('register') + form('register',
+      field('email', email()) + field('name', input('name', '', 'required maxlength="180" autocomplete="nickname"')) +
+      newPasswordFields(), async data => {
+        const password = matchingPassword(data);
+        const email = data.get('email');
+        const name = data.get('name');
+        await api('/auth/register', 'POST', { email, name });
+        showRegistrationConfirmation(email, name, password);
+      }), 'registration');
+  }
+
+  function showRegistrationConfirmation(email, name, password) {
+    commands = new Map();
+    template(heading('finishRegistration') + '<p>' + esc(ui('registrationMail')) + '</p>' +
+      form('finishRegistration', field('link', link('verify')), async data => {
+        await api('/auth/verify', 'POST', { token: token(data, 'verify'), email, name, password });
+        password = '';
+        await showAccount();
+        say('saved');
+      }) + controls(button('resend', async () => {
+        await api('/auth/verify/request', 'POST', { email });
+        say('mailSent');
+      })), 'registrationConfirm');
+  }
+
+  function showResetRequest(address) {
+    commands = new Map();
+    template(heading('forgotPassword') + form('resetRequest', field('email',
+      input('email', address, 'type="email" autocomplete="email" maxlength="254" required')), async data => {
+      await api('/auth/reset/request', 'POST', { email: data.get('email') });
       await showAccount();
+      say('mailSent');
+    }), 'resetRequest');
+  }
+
+  function showPasswordChange() {
+    commands = new Map();
+    template(heading('changePassword') +
+      form('changePassword', field('oldPassword', password('current')) + newPasswordFields(), async data => {
+        response(await bridge('password', { current: data.get('current'), password: matchingPassword(data) }));
+        await clearIdentity();
+        say('saved');
+      }), 'changePassword');
+  }
+
+  function invitationForm() {
+    return form('accept', field('link', link('invite')), async data => {
+      const current = await api('/server');
+      await api('/invites/accept', 'POST', { token: token(data, 'invite') }, current.generation);
+      await loadProjects();
+      showProjects();
       say('saved');
     });
-    const emailAction = (key, endpoint) => form(key, field('email', email()), async data => {
-      await api(endpoint, 'POST', { email: data.get('email') });
-      say('mailSent');
-    });
-    const reset = form('reset', field('link', link('reset')) + field('newPassword', password('password', true)), async data => {
-      await api('/auth/reset', 'POST', { token: token(data, 'reset'), password: data.get('password') });
-      await showAccount();
-      say('saved');
-    });
-    template(signIn + section('server', originForm) + section('register', registration) +
-      section('verify', verify + emailAction('resend', '/auth/verify/request')) +
-      section('reset', emailAction('resetRequest', '/auth/reset/request') + reset), 'account');
+  }
+
+  function showAcceptInvitation() {
+    commands = new Map();
+    template(heading('accept') + invitationForm(), 'acceptInvitation');
   }
 
   async function clearIdentity() {
@@ -271,16 +328,10 @@
       await loadProjects();
       await openProject(projects.find(item => item.id === created.id));
     });
-    const accept = form('accept', field('link', link('invite')), async data => {
-      await api('/invites/accept', 'POST', { token: token(data, 'invite') }, server.generation);
-      await loadProjects();
-      showProjects();
-      say('saved');
-    });
     template(controls(button('sync', async () => { await loadProjects(); showProjects(); }),
       button('drafts', allDrafts), button('account', showAccount)) +
       (rows.length ? '<ul class="online-list">' + rows.join('') + '</ul>' : '<p>' + esc(ui('noProjects')) + '</p>') +
-      (connected ? section('newProject', create) + section('accept', accept) + controls(button('import', importProject)) : ''), 'projects');
+      (connected ? section('newProject', create) + controls(button('accept', showAcceptInvitation), button('import', importProject)) : ''), 'projects');
   }
 
   async function importProject() {
@@ -1018,8 +1069,24 @@
   panel.addEventListener('submit', event => {
     event.preventDefault();
     const data = new FormData(event.target);
-    for (const field of event.target.querySelectorAll('input[type="password"]')) field.value = '';
     task(() => commands.get(event.target.dataset.onlineAction)(data));
+  });
+  panel.addEventListener('input', event => {
+    const input = event.target;
+    if (input.name !== 'password' || input.autocomplete !== 'new-password') return;
+    const strength = input.form.querySelector('.password-strength');
+    const value = input.value;
+    const units = [...value];
+    const variety = [/\p{Lu}/u, /\p{Ll}/u, /\p{N}/u, /[^\p{L}\p{N}\s]/u].filter(rule => rule.test(value)).length;
+    const score = units.length < 12 || new Set(units).size < 6 || /^(?:password|passwort|qwerty|123456)/i.test(value) ? 1 :
+      units.length >= 16 && (variety >= 3 || value.trim().split(/\s+/).length >= 4) ? 3 : 2;
+    const meter = strength.querySelector('meter');
+    const label = ui(['', 'weakPassword', 'fairPassword', 'strongPassword'][score]);
+    meter.value = score;
+    meter.hidden = !value;
+    meter.setAttribute('aria-label', label);
+    strength.dataset.strength = String(score);
+    strength.querySelector('small').textContent = value ? label : '';
   });
   panel.addEventListener('change', event => {
     if (event.target.name !== 'chapter_scope') return;
@@ -1143,6 +1210,14 @@
   window.closeScripterOnline = close;
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   $('#close-online').addEventListener('click', close);
+  $('#back-online').addEventListener('click', () => {
+    if (subpage === 'registrationConfirm') return task(showRegistration);
+    if (['registration', 'resetRequest', 'changePassword', 'acceptInvitation'].includes(subpage)) return task(showAccount);
+    if (subpage === 'rights') return task(showMembers);
+    if (subpage === 'revision') return task(showHistory);
+    if (subpage === 'account' && profile?.account && !workshopOpen()) return task(start);
+    return close();
+  });
   window.addEventListener('beforeunload', event => {
     if (dirtyError || pendingWrites) {
       event.preventDefault();

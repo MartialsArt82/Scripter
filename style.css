@@ -145,7 +145,7 @@ dialog{border:1px solid var(--line-strong);border-radius:14px 14px 14px 0;backgr
 dialog::backdrop{background:#141c1769}
 .modal-top,.modal-actions{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .modal-top{margin-bottom:14px}
-.modal-top h2{margin:0;font:600 24px Lora,Georgia,serif}
+.modal-top #back-modal{flex:none}.modal-top h2{margin:0;font:600 24px Lora,Georgia,serif}
 .modal-actions{justify-content:flex-end;margin-top:16px}
 .modal-content p,#modal-content p{color:var(--muted)}
 .modal-actions button{min-height:36px}

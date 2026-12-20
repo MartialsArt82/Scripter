@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -27,6 +28,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.net.ssl.HttpsURLConnection;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class OnlineClient {
@@ -181,8 +183,39 @@ final class OnlineClient {
         }
     }
 
+    private static JSONObject latestRelease() throws Exception {
+        URI endpoint = URI.create("https://api.github.com/repos/MartialsArt82/Scripter/releases/latest");
+        HttpsURLConnection connection = (HttpsURLConnection) endpoint.toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(5000);
+        connection.setRequestProperty("Accept", "application/vnd.github+json");
+        connection.setRequestProperty("User-Agent", "Scripter-Update");
+        try {
+            if (connection.getResponseCode() != 200) throw new IOException("update_unavailable");
+            try (InputStream input = connection.getInputStream(); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (bytes.size() + count > 1024 * 1024) throw new IOException("update_unavailable");
+                    bytes.write(buffer, 0, count);
+                }
+                JSONObject release = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+                JSONArray names = new JSONArray();
+                JSONArray assets = release.getJSONArray("assets");
+                for (int i = 0; i < assets.length(); i++) {
+                    names.put(new JSONObject().put("name", assets.getJSONObject(i).getString("name")));
+                }
+                return new JSONObject().put("tag_name", release.getString("tag_name")).put("assets", names);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
     Object action(String operation, JSONObject args) throws Exception {
         switch (operation) {
+            case "latestRelease": return latestRelease();
             case "status":
                 JSONObject session = current();
                 return new JSONObject().put("origin", origin()).put("durable", true)

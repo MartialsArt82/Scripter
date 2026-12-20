@@ -120,7 +120,9 @@ def test_public_registration_option_and_rate_limit(tmp_path):
         email = "synthetic-public@example.com"
         s.post("/auth/register", {"email": email, "name": "Public"}, status=202)
         s.login(email, status=401)
-        s.post("/auth/verify", {"token": sent[-1][2], "password": PASSWORD})
+        token = sent[-1][2]
+        s.post("/auth/verify", {"token": token, "email": "other@example.com", "password": PASSWORD}, status=400)
+        s.post("/auth/verify", {"token": token, "email": email, "password": PASSWORD})
         for i in range(5):
             s.login(email, "synthetic wrong password", status=401)
         s.login(email, status=429)

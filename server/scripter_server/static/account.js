@@ -57,21 +57,26 @@ function showInvitation() {
   byId('code').value = fragment.get('invite') || '';
 }
 
+function repeatedPassword(first, repeat) {
+  const password = byId(first).value;
+  if (password !== byId(repeat).value) throw new Error('Die Passwörter stimmen nicht überein.');
+  byId(first).value = byId(repeat).value = '';
+  return password;
+}
+
 if (fragment.has('verify')) {
   byId('verify').hidden = false;
   bind(byId('verify'), async () => {
-    const password = byId('registration-password').value;
-    byId('registration-password').value = '';
+    const password = repeatedPassword('registration-password', 'registration-repeat');
     await post('auth/verify', { token: fragment.get('verify'), password });
     byId('verify').hidden = true;
     showInvitation();
-    status('E-Mail bestätigt. Füge deine ursprüngliche Einladung ein und melde dich an.');
+    status('Registrierung abgeschlossen. Du kannst dich jetzt in Scripter anmelden.');
   });
 } else if (fragment.has('reset')) {
   byId('reset').hidden = false;
   bind(byId('reset'), async () => {
-    await post('auth/reset', { token: fragment.get('reset'), password: byId('new-password').value });
-    byId('new-password').value = '';
+    await post('auth/reset', { token: fragment.get('reset'), password: repeatedPassword('new-password', 'reset-repeat') });
     byId('reset').hidden = true;
     showInvitation();
     status('Passwort gespeichert. Du kannst dich jetzt wieder anmelden.');
@@ -80,17 +85,10 @@ if (fragment.has('verify')) {
   showInvitation();
 }
 
-bind(byId('invite'), async event => {
-  const registering = event.submitter?.value === 'register';
-  const entered = byId('code').value;
-  const code = registering && !entered.trim() ? null : invitation(entered);
+bind(byId('invite'), async () => {
+  const code = invitation(byId('code').value);
   const credentials = { email: byId('email').value, password: byId('password').value };
   byId('password').value = '';
-  if (registering) {
-    await post('auth/register', { email: credentials.email, name: byId('name').value, invitation: code });
-    status('Öffne den Link in deinem E-Mail-Postfach und lege dort dein Passwort fest.');
-    return;
-  }
   const session = await post('auth/login', credentials);
   try {
     await post('invites/accept', { token: code }, session.token);
@@ -99,7 +97,7 @@ bind(byId('invite'), async event => {
   } finally { await post('auth/logout', {}, session.token); }
 });
 
-bind(byId('recover'), async event => {
-  await post('auth/' + event.submitter.value + '/request', { email: byId('recovery-email').value });
+bind(byId('recover'), async () => {
+  await post('auth/reset/request', { email: byId('recovery-email').value });
   status('Wenn für diese Adresse eine Aktion möglich ist, erhältst du eine E-Mail.');
 });

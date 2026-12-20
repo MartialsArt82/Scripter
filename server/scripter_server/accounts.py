@@ -87,7 +87,7 @@ def verify(data: models.RegistrationFinish, request: Request):
             "SELECT * FROM registration_pending WHERE digest=? AND expires>? AND account IS NULL",
             (digest(data.token), now()),
         ).fetchone()
-        if not pending:
+        if not pending or data.email is not None and pending["email"] != str(data.email).casefold():
             error(400, "invalid_or_expired_token")
         invite = None
         if pending["invite"]:

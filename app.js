@@ -66,6 +66,9 @@ let state, view = 'editor', saveTimer, toastTimer, selection, modalAction, recor
 let dirty = false;
 let writingPreferences;
 let spelling = null;
+let installedApp;
+let updateCheck;
+let modalBack;
 
 function decorate(root = document) {
   for (const node of root.querySelectorAll('[data-icon]')) {
@@ -265,6 +268,7 @@ function showView(name) {
   refreshMetrics();
 }
 function openModal(title, content, action, verb = t("Speichern")) {
+  modalBack = null;
   $('#modal-title').textContent = title;
   $('#modal-content').onclick = null;
   $('#modal-content').innerHTML = content;
@@ -358,6 +362,7 @@ async function settingsDialog() {
       <img src="assets/kofi-${settings.theme === 'dark' ? 'beige' : 'dark'}.avif" width="980" height="198" alt="">
     </button></div>`,
     accessibilityFields(access),
+    '<button type="button" class="secondary" id="check-updates">' + esc(scripterOnlineText('checkUpdates')) + '</button>',
     field(t(mobile ? "Diktatsprache" : "Transkriptsprache"), `<select name="speech">${Object.entries({auto:'Automatisch', ...(mobile ? langs : { de: 'Deutsch', en: 'Englisch' })}).map(([lang,label]) => option(lang,t(label),settings.speech)).join('')}</select>`),
     ...(!mobile ? [
     ("<h3>" + esc(t("Speicherorte")) + "</h3>"),
@@ -386,6 +391,7 @@ async function settingsDialog() {
     renderLayout();
     queueSave();
   });
+  $('#check-updates').onclick = () => checkForUpdates(true, settingsDialog);
   $('#kofi-support').onclick = () => window.desk.openKofi().catch(errorToast);
   $('#font-picker').onchange = event => {
     if (event.target.name !== 'font') return;
@@ -610,6 +616,12 @@ $('#modal-form').addEventListener('submit', async event => {
   finally { $('#confirm-modal').disabled = false; }
 });
 $('#close-modal').onclick = $('#cancel-modal').onclick = () => { if (!$('#confirm-modal').disabled) modal.close(); };
+$('#back-modal').onclick = () => {
+  if ($('#confirm-modal').disabled) return;
+  const back = modalBack;
+  modal.close();
+  if (back) Promise.resolve().then(back).catch(errorToast);
+};
 modal.addEventListener('cancel', event => { if ($('#confirm-modal').disabled) event.preventDefault(); });
 for (const button of $$('[data-view]')) button.onclick = () => {
   if (!window.scripterOnlineWorkshop?.navigate(button.dataset.view)) showView(button.dataset.view);
@@ -1114,9 +1126,66 @@ for (const button of $$('[data-window-action]')) {
 }
 window.desk.onArchiveError?.(message => toast(t(message), true));
 window.desk.onWindowState(updateWindowControls);
-window.desk.identity().then(({ name, version, window: status }) => {
+function compareReleaseVersions(left, right) {
+  const pattern = /^v?(\d{1,5})\.(\d{1,5})(?:\.(\d{1,5}))?$/;
+  const parse = value => {
+    const match = pattern.exec(value);
+    if (!match) throw new Error('update_unavailable');
+    return [Number(match[1]), Number(match[2]), Number(match[3] || 0)];
+  };
+  const a = parse(left), b = parse(right);
+  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+}
+
+function releaseDownload(release, installed) {
+  const root = 'https://github.com/MartialsArt82/Scripter/releases';
+  const tag = release.tag_name;
+  const version = tag.replace(/^v/, '');
+  const suffix = {
+    android: 'Android.apk', win32: 'Windows-x64.zip',
+    darwin: installed.arch === 'arm64' ? 'macOS-Apple-Silicon.zip' : 'macOS-Intel.zip'
+  }[installed.platform];
+  const direct = 'Scripter-' + version + '-' + suffix;
+  return release.assets?.some(asset => asset.name === direct) ?
+    root + '/download/' + tag + '/' + direct : root + '/tag/' + tag;
+}
+
+async function checkForUpdates(manual = false, back) {
+  const app = installedApp ?? await window.desk.identity();
+  const ui = scripterOnlineText;
+  updateCheck ??= window.desk.latestRelease().finally(() => { updateCheck = null; });
+  try {
+    const release = await updateCheck;
+    const newer = compareReleaseVersions(release.tag_name, app.version) > 0;
+    if (!manual && (!newer || modal.open || $('#online-dialog').open ||
+      localStorage.getItem('scripter-skipped-update') === release.tag_name)) return;
+    if (!newer) {
+      openModal(ui('checkUpdates'), '<p>' + esc(ui('upToDate') + ' ' + app.version) + '</p>');
+      modalBack = back;
+      return;
+    }
+    openModal(ui('updateAvailable'), '<p>' + esc('Scripter ' + release.tag_name.replace(/^v/, '')) + '</p>' +
+      '<button class="text-button" type="button" id="skip-update">' + esc(ui('skipUpdate')) + '</button>',
+    async () => { await window.desk.openOnlineWebLink(releaseDownload(release, app)); }, ui('updateNow'));
+    modalBack = back;
+    $('#skip-update').onclick = () => {
+      localStorage.setItem('scripter-skipped-update', release.tag_name);
+      modal.close();
+    };
+  } catch {
+    if (manual) {
+      openModal(ui('checkUpdates'), '<p>' + esc(ui('updateUnavailable')) + '</p>');
+      modalBack = back;
+    }
+  }
+}
+
+window.desk.identity().then(info => {
+  installedApp = info;
+  const { name, version, window: status } = info;
   updateWindowControls(status);
   const title = name + ' ' + version;
   document.title = title;
   $('#app-brand').textContent = title;
+  setTimeout(() => checkForUpdates().catch(() => {}), 2500);
 }).catch(errorToast);

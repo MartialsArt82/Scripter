@@ -18,10 +18,23 @@ function onlineFixture() {
   const readonly = { ...editable, id: randomUUID(), title: 'Readable', html: '<p>Read only</p>' };
   const account = { id: randomUUID(), name: 'Test author', token: 't'.repeat(43), expires: Math.floor(Date.now() / 1000) + 600 };
   let canReadEditable = true;
+  let release = 'v1.7.2';
+  let registration, confirmation;
   const fetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
+    if (String(url) === 'https://api.github.com/repos/MartialsArt82/Scripter/releases/latest') {
+      return Response.json({ tag_name: release, assets: [] });
+    }
     if (url.origin !== origin) return fetch(url, options);
     if (url.pathname === '/v1/auth/login') return Response.json(account);
+    if (url.pathname === '/v1/auth/register') {
+      registration = JSON.parse(options.body);
+      return Response.json({ status: 'accepted' }, { status: 202 });
+    }
+    if (url.pathname === '/v1/auth/verify') {
+      confirmation = JSON.parse(options.body);
+      return Response.json({ status: 'verified' });
+    }
     assert.equal(options.headers.authorization, 'Bearer ' + account.token);
     if (url.pathname === '/v1/server') return Response.json(server);
     if (url.pathname === '/v1/projects') return Response.json([project]);
@@ -49,7 +62,11 @@ function onlineFixture() {
     }
     return Response.json({ detail: 'not_found' }, { status: 404 });
   };
-  return { origin, editable, revoke() { canReadEditable = false; } };
+  return {
+    origin, editable, revoke() { canReadEditable = false; },
+    get registration() { return registration; }, get confirmation() { return confirmation; },
+    set latest(tag) { release = tag; }
+  };
 }
 
 async function run() {
@@ -155,6 +172,52 @@ async function run() {
           assert.equal(await js("document.querySelector('#manuscript').textContent"), original);
           await js(`(async () => {
             await window.desk.online('configure', { origin: ${JSON.stringify(fixture.origin)} });
+            document.querySelector('#online-account').click();
+          })()`);
+          await waitFor("document.querySelector('#online-content [name=email]')");
+          await js("Array.from(document.querySelectorAll('#online-content button')).find(button => button.textContent === 'Konto registrieren').click()");
+          await waitFor("document.querySelector('#online-content [name=repeat]')");
+          await js(`(() => {
+            const form = document.querySelector('#online-content form');
+            form.elements.email.value = 'signup@example.com';
+            form.elements.name.value = 'Signup';
+            for (const [password, score] of [['short', '1'], ['aNarrowChoice', '2'], ['Scripter Has A Fine Password!7', '3']]) {
+              form.elements.password.value = password;
+              form.elements.password.dispatchEvent(new Event('input', { bubbles: true }));
+              if (form.querySelector('meter').value !== Number(score)) throw Error('Unexpected password strength');
+            }
+            form.elements.repeat.value = 'different password';
+            form.requestSubmit();
+          })()`);
+          await waitFor("document.querySelector('#online-status').textContent.includes('stimmen nicht')");
+          assert.equal(fixture.registration, undefined);
+          await js(`(() => {
+            const form = document.querySelector('#online-content form');
+            form.elements.repeat.value = form.elements.password.value;
+            form.requestSubmit();
+          })()`);
+          await waitFor("document.querySelector('#online-content [name=verify]')");
+          assert.deepEqual(fixture.registration, { email: 'signup@example.com', name: 'Signup' });
+          await js(`(() => {
+            const form = document.querySelector('#online-content form');
+            form.elements.verify.value = 'v'.repeat(43);
+            form.requestSubmit();
+          })()`);
+          await waitFor("document.querySelector('#online-content [name=email]')");
+          assert.equal(fixture.confirmation.email, 'signup@example.com');
+          assert.equal(fixture.confirmation.password, 'Scripter Has A Fine Password!7');
+          await js("document.querySelector('#back-online').click()");
+          await waitFor("!document.querySelector('#online-dialog').open");
+          await js("checkForUpdates(true)");
+          assert.ok(await js("document.querySelector('#modal-content').textContent.includes('aktuellen Stand')"));
+          await js("document.querySelector('#back-modal').click()");
+          fixture.latest = 'v9.8.7';
+          await js("checkForUpdates(true)");
+          assert.equal(await js("document.querySelector('#confirm-modal').textContent"), 'Jetzt aktualisieren');
+          await js("document.querySelector('#skip-update').click()");
+          await js("checkForUpdates()");
+          assert.equal(await js("document.querySelector('#modal').open"), false);
+          await js(`(async () => {
             await window.desk.online('login', { email: 'smoke@example.com', password: 'synthetic-only' });
             document.querySelector('#online-workspace').click();
           })()`);

@@ -1,6 +1,7 @@
 'use strict';
 
 globalThis.scripterI18n.loadLanguage("en", {
+  "Zurück": "Back",
   "Drucken": "Print",
   "Prüfung abschließen": "Finish spell check",
   "Zeichenabstand beim Schreiben": "Letter spacing while writing",
@@ -435,6 +436,7 @@ globalThis.scripterI18n.loadLanguage("en", {
 });
 
 globalThis.scripterI18n.loadLanguage("fr", {
+  "Zurück": "Retour",
   "Drucken": "Imprimer",
   "Prüfung abschließen": "Terminer la vérification",
   "Zeichenabstand beim Schreiben": "Espacement des caractères dans l’éditeur",
@@ -869,6 +871,7 @@ globalThis.scripterI18n.loadLanguage("fr", {
 });
 
 globalThis.scripterI18n.loadLanguage("es", {
+  "Zurück": "Volver",
   "Drucken": "Imprimir",
   "Prüfung abschließen": "Finalizar la revisión",
   "Zeichenabstand beim Schreiben": "Espaciado de caracteres al escribir",
@@ -1303,6 +1306,7 @@ globalThis.scripterI18n.loadLanguage("es", {
 });
 
 globalThis.scripterI18n.loadLanguage("pt", {
+  "Zurück": "Voltar",
   "Drucken": "Imprimir",
   "Prüfung abschließen": "Concluir a revisão",
   "Zeichenabstand beim Schreiben": "Espaçamento entre caracteres ao escrever",
