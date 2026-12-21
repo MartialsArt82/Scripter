@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Query, Request
 from fastapi.responses import JSONResponse
 
 from . import models
-from .accounts import invite_capacity, valid_invite
+from .accounts import deliver, invite_capacity, valid_invite
+from .db import transaction
 from .documents import chapter_payload, dump, quota, search_text, unpack
 from .policy import LEVELS, ROLES, chapter_access, check_dependencies, membership, readable_chapters
 from .security import authorized, digest, error, identity, now, rate_limit, secret, uid
@@ -154,9 +155,19 @@ def add_invite(db, project, email, role, ttl_hours, uses, origin, default_level=
 
 
 @router.post("/projects/{project}/invites", status_code=201)
-def invite(project: models.Identifier, data: models.Invite, request: Request):
+def invite(project: models.Identifier, data: models.Invite, request: Request, tasks: BackgroundTasks):
+    email = str(data.email).casefold() if data.email else None
+    if data.send_email or data.successor:
+        if not email or data.successor and data.uses != 1:
+            error(400, "invalid_invite_scope")
+        with authorized(request) as (db, account):
+            membership(db, project, account["id"], owner=True)
+        if data.send_email:
+            rate_limit(request, "invite-mail", account["id"], maximum=30)
     with authorized(request, write=True) as (db, account):
-        membership(db, project, account["id"], owner=True)
+        project_row = membership(db, project, account["id"], owner=True)
+        if data.successor and db.execute("SELECT 1 FROM project_successors WHERE project=?", (project,)).fetchone():
+            error(409, "successor_exists")
         pending = db.execute("SELECT count(*) FROM invites WHERE project=? AND expires>? AND revoked=0",
                              (project, now())).fetchone()[0]
         if pending >= 100:
@@ -171,11 +182,16 @@ def invite(project: models.Identifier, data: models.Invite, request: Request):
         default_level = (LEVELS[data.initial_access] if data.initial_access is not None else ceiling) if data.chapter_scope == "all" else 0
         if default_level > ceiling or any(LEVELS[level] > ceiling for level in data.chapters.values()):
             error(400, "role_ceiling")
-        created = add_invite(db, project, str(data.email).casefold() if data.email else None,
+        created = add_invite(db, project, email,
                              data.role, data.ttl_hours, data.uses, config(request).origin, default_level)
+        if data.successor:
+            db.execute("UPDATE invites SET successor=1 WHERE id=?", (created["id"],))
         db.executemany("INSERT INTO invite_chapters(invite,project,chapter,level) VALUES(?,?,?,?)",
                        ((created["id"], project, chapter, LEVELS[level]) for chapter, level in data.chapters.items()))
-        return created
+    if data.send_email and config(request).smtp_host and config(request).smtp_from:
+        deliver(request, tasks, email, "invite", created["link"], (account["name"], account["email"], project_row["title"]))
+        created["mail_queued"] = True
+    return created
 
 
 @router.get("/projects/{project}/invites")
@@ -183,7 +199,7 @@ def invites(project: models.Identifier, request: Request):
     with authorized(request) as (db, account):
         membership(db, project, account["id"], owner=True)
         items = [dict(row) for row in db.execute(
-            """SELECT id,email,role,expires,uses_left,default_level FROM invites
+            """SELECT id,email,role,expires,uses_left,default_level,successor FROM invites
                WHERE project=? AND expires>? AND revoked=0 AND uses_left>0 ORDER BY expires""", (project, now()))]
         for item in items:
             item["chapters"] = {row["chapter"]: row["level"] for row in db.execute(
@@ -219,6 +235,24 @@ def rotate_invite(project: models.Identifier, invitation: models.Identifier, req
         return {"id": invitation, "expires": row["expires"], "link": config(request).origin + "/account#invite=" + token}
 
 
+@router.post("/invites/inspect")
+def inspect_invitation(data: models.TokenInput, request: Request):
+    rate_limit(request, "invite-inspect", per_peer=100)
+    with transaction(config(request)) as db:
+        row = db.execute(
+            """SELECT i.email, p.title FROM invites i JOIN projects p ON p.id=i.project
+               WHERE i.digest=? AND i.expires>? AND i.revoked=0 AND i.uses_left>0
+               AND p.lifecycle='active' AND p.recovery_locked=0""", (digest(data.token), now()),
+        ).fetchone()
+        if not row:
+            error(400, "invalid_or_expired_invitation")
+        known = row["email"] and db.execute(
+            "SELECT 1 FROM accounts WHERE email=? AND (verified=1 OR disabled=1 OR recovery_locked=1)",
+            (row["email"],),
+        ).fetchone()
+        return {"email": row["email"], "title": row["title"], "registration_needed": bool(row["email"] and not known)}
+
+
 @router.post("/invites/accept")
 def accept(data: models.TokenInput, request: Request):
     rate_limit(request, "invite-accept", per_peer=100)
@@ -237,8 +271,12 @@ def accept(data: models.TokenInput, request: Request):
                              (project, account["id"])).fetchone()
         if removed and not row["email"]:
             error(403, "personal_invitation_required")
+        if row["successor"] and db.execute("SELECT 1 FROM project_successors WHERE project=?", (project,)).fetchone():
+            error(409, "successor_exists")
         invite_capacity(db, row, account["email"])
         db.execute("INSERT INTO members VALUES(?,?,?,?)", (project, account["id"], row["role"], row["default_level"]))
+        if row["successor"]:
+            db.execute("INSERT INTO project_successors VALUES(?,?)", (project, account["id"]))
         db.execute(
             """INSERT INTO chapter_rights(project,chapter,account,level)
                SELECT ic.project,ic.chapter,?,ic.level FROM invite_chapters ic JOIN chapters c

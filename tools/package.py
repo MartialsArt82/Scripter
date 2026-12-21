@@ -41,6 +41,7 @@ if mac:
     values.update(CFBundleIdentifier="de.romanwerkstatt.desktop", CFBundleDisplayName=product,
                   CFBundleName=product, CFBundleShortVersionString=version, CFBundleVersion=version,
                   NSMicrophoneUsageDescription=f"{product} verwendet das Mikrofon, um dein Diktat lokal zu transkribieren.")
+    values["CFBundleURLTypes"] = [{"CFBundleURLName": "de.scripter.invitation", "CFBundleURLSchemes": ["scripter"]}]
     # A renamed Electron app must not use the runtime's own ASAR integrity hash.
     values.pop("ElectronAsarIntegrity", None)
     plist.write_bytes(plistlib.dumps(values))

@@ -123,5 +123,9 @@ timeout 35 bash -c '
   done
 ' wait "$serial"
 adb -s "$serial" shell input keyevent 4
+link='scripter://invite?server=https%3A%2F%2Fworkshop.example#invite=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+adb -s "$serial" shell am start -W -a android.intent.action.VIEW -d "$link" -n de.scripter.mobile/.MainActivity
+find_widget 'Server bestätigen und Einladung öffnen' >/dev/null
+echo 'Android opened the invitation and required confirmation before changing the server.'
 echo 'Android opened the system print dialog from the toolbar.'
 echo 'Android emulator opened the online account screen through the native bridge and returned to the local project.'

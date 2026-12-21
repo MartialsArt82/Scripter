@@ -83,6 +83,14 @@ if (fragment.has('verify')) {
   });
 } else {
   showInvitation();
+  const code = fragment.get('invite');
+  if (/^[A-Za-z0-9_-]{43}$/.test(code || '')) {
+    const url = new URL('scripter://invite');
+    url.searchParams.set('server', location.origin);
+    url.hash = 'invite=' + code;
+    byId('open-scripter').href = url.href;
+    byId('open-invitation').hidden = false;
+  }
 }
 
 bind(byId('invite'), async () => {

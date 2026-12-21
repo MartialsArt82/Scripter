@@ -45,12 +45,12 @@ def invite_capacity(db, invite, email):
         error(400, "invalid_or_expired_invitation")
 
 
-def deliver(request, tasks, email, purpose, token):
+def deliver(request, tasks, email, purpose, token, *details):
     settings, mailer = request.app.state.settings, request.app.state.mailer
 
     def send():
         try:
-            mailer(settings, email, purpose, token)
+            mailer(settings, email, purpose, token, *details)
         except Exception:
             logging.getLogger("scripter").error("SMTP delivery failed")
 
@@ -72,7 +72,7 @@ def register(data: models.Registration, request: Request, tasks: BackgroundTasks
             return {"status": "accepted"}
         pending = db.execute("SELECT * FROM registration_pending WHERE email=?", (email,)).fetchone()
         invite_id = invite["id"] if invite else None
-        if pending and pending["invite"] != invite_id:
+        if pending and pending["invite"] is not None and pending["invite"] != invite_id:
             return {"status": "accepted"}
         if invite:
             invite_capacity(db, invite, email)
@@ -82,7 +82,9 @@ def register(data: models.Registration, request: Request, tasks: BackgroundTasks
         purpose, proof, encoded = registration_proof(use_code)
         if pending:
             expires = now() + CODE_LIFETIME if use_code and not invite else pending["expires"]
-            db.execute("UPDATE registration_pending SET digest=?,expires=? WHERE email=?", (encoded, expires, email))
+            if invite:
+                expires = min(expires, invite["expires"])
+            db.execute("UPDATE registration_pending SET digest=?,expires=?,invite=? WHERE email=?", (encoded, expires, invite_id, email))
         else:
             expires = now() + (CODE_LIFETIME if use_code else 1800)
             if invite:

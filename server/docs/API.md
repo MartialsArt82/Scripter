@@ -16,10 +16,11 @@ Basis `https://scripter.pwserver.ipv64.de/v1`. JSON verwendet UTF-8. IDs sind kl
 | POST /auth/logout, POST /auth/logout/all | Aktuelle oder alle Sitzungen widerrufen. |
 | GET /auth/account-deletion | Angemeldetes Konto sieht den eigenen Löschplan und dessen `confirmation`-Wert. |
 | POST /auth/account-deletion | `current, confirmation`. Prüft Passwort und aktuellen Plan. Löscht das eigene Konto und widerruft alle Sitzungen atomar. |
-| POST /projects/{p}/invites | Eigentümer setzt `role, email?, ttl_hours?, uses?, chapter_scope?, chapters?, initial_access?`. Ergebnis `id, expires, link`. Standard 72 h und einmalig. |
+| POST /projects/{p}/invites | Eigentümer setzt `role, email?, ttl_hours?, uses?, chapter_scope?, chapters?, initial_access?, send_email?, successor?`. Mit `send_email` und E-Mail wird der Versand angestoßen. Eine Einladung als weiterer Eigentümer erfordert eine gebundene Adresse und ist einmalig. |
 | GET /projects/{p}/invites, DELETE /projects/{p}/invites/{id} | Eigentümer listet offene Einladungen oder widerruft eine. Der Link wird nur beim Erstellen ausgegeben. |
 | POST /projects/{p}/invites/{id}/rotate | Eigentümer erzeugt einen kopierbaren Ersatzlink. Der frühere Link verliert seine Gültigkeit. |
 | POST /invites/accept | `token`, nach Anmeldung und E-Mail-Verifizierung. Erst die atomare Annahme erzeugt die Mitgliedschaft. |
+| POST /invites/inspect | `token` einer offenen Projekteinladung. Liefert den Titel und für gebundene Einladungen die Zieladresse sowie den Hinweis, ob Registrierung nötig ist. Der Aufruf verbraucht die Einladung nicht. |
 
 Registrierte Personen können die ursprüngliche Einladung nach E-Mail-Verifizierung öffnen. Browser-Fallback `/account#invite=…` akzeptiert auch manuell eingegebene Codes. Ein Projektlink kann die Registrierung ermöglichen, sein Einlösen für das Projekt erfordert jedoch eine explizite Annahme. Der Browser widerruft seine temporäre Sitzung nach der Annahme.
 

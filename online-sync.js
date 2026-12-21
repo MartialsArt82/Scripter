@@ -268,7 +268,19 @@ globalThis.scripterOnlineSync = (() => {
     return token;
   }
 
-  return { OnlineError, response, diskStore, accountKey, manuscript, Journal, ProjectSync, invitationCode };
+  function invitationLaunch(input) {
+    let url, origin;
+    try {
+      url = new URL(input);
+      origin = new URL(url.searchParams.get('server'));
+    } catch { throw new Error('invalid_link'); }
+    if (url.protocol !== 'scripter:' || url.host !== 'invite' || (url.pathname !== '' && url.pathname !== '/') ||
+        url.username || url.password || origin.protocol !== 'https:' || origin.username || origin.password ||
+        origin.pathname !== '/' || origin.search || origin.hash) throw new Error('invalid_link');
+    return { origin: origin.origin, code: invitationCode(origin.origin + '/account' + url.hash, origin.origin, 'invite') };
+  }
+
+  return { OnlineError, response, diskStore, accountKey, manuscript, Journal, ProjectSync, invitationCode, invitationLaunch };
 })();
 
 if (typeof module !== 'undefined') module.exports = globalThis.scripterOnlineSync;

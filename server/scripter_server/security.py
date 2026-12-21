@@ -139,7 +139,7 @@ def account_token(db, token, purpose):
     return row
 
 
-def send_mail(settings, email, purpose, token):
+def send_mail(settings, email, purpose, token, invitation=None):
     if not settings.smtp_host or not settings.smtp_from:
         raise OSError("SMTP is not configured")
     texts = {
@@ -147,13 +147,18 @@ def send_mail(settings, email, purpose, token):
         "verify-code": ("Scripter · Registrierungscode",
                         "Gib diesen Code in Scripter unter „Registrierung abschließen“ ein:"),
         "reset": ("Scripter · Passwort zurücksetzen", "Setze dein Passwort zurück."),
+        "invite": ("Scripter · Einladung zu einem Projekt", "Öffne den folgenden Link, um die Einladung anzunehmen."),
     }
     subject, description = texts[purpose]
     mail = EmailMessage()
     mail["Subject"] = subject
     mail["From"] = settings.smtp_from
     mail["To"] = email
-    if purpose == "verify-code":
+    if purpose == "invite":
+        name, sender, project = invitation
+        mail.set_content(f"{name} ({sender}) hat dich zum Projekt „{project}“ eingeladen.\n\n"
+                         f"{description}\n\n{token}\n")
+    elif purpose == "verify-code":
         mail.set_content(f"{description}\n\n{token}\n\n"
                          "Der Code ist einmalig und bis zu eine Stunde gültig. "
                          "Falls du dich nicht registriert hast, kannst du diese E-Mail ignorieren.")

@@ -286,6 +286,37 @@ def test_admin_erasure_survives_restore_of_pre_deletion_backup(tmp_path):
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
+def test_emailed_successor_invitation_registers_then_grants_membership(tmp_path):
+    settings = Settings(data=tmp_path, smtp_host="smtp.example.com", smtp_from="scripter@example.com")
+    sent = []
+    with TestClient(create_app(settings, lambda _, *mail: sent.append(mail))) as client:
+        s = Scenario(client, settings, sent)
+        owner = s.account("owner")
+        project, chapter, _ = s.project(owner["token"])
+        root = f"/projects/{project}"
+        email = "new-successor@example.com"
+        result = s.post(root + "/invites", {"email": email, "role": "author", "successor": True,
+                                           "send_email": True}, owner["token"], 201)
+        assert result["mail_queued"] is True
+        assert sent[-1] == (email, "invite", result["link"], ("owner", owner["email"], "Synthetic manuscript"))
+        proof = result["link"].split("=")[-1]
+        assert s.post("/invites/inspect", {"token": proof}) == {
+            "email": email, "title": "Synthetic manuscript", "registration_needed": True,
+        }
+        s.post("/auth/register", {"email": email, "name": "Successor", "verification": "code", "invitation": proof}, status=202)
+        s.post("/auth/verify", {"email": email, "code": sent[-1][2], "password": PASSWORD})
+        account = s.login(email)
+        assert not s.post("/invites/inspect", {"token": proof})["registration_needed"]
+        s.request("GET", root, account["token"], 404)
+        assert s.post("/invites/accept", {"token": proof}, account["token"])["project"] == project
+        s.request("GET", root + f"/chapters/{chapter}", account["token"], 404)
+        plan = s.request("GET", "/auth/account-deletion", owner["token"]).json()
+        assert plan["projects"][0]["successor"] == account["id"]
+        s.post("/auth/account-deletion", {"current": PASSWORD, "confirmation": plan["confirmation"]}, owner["token"])
+        assert s.request("GET", root, account["token"]).json()["role"] == "owner"
+        s.request("GET", root + f"/chapters/{chapter}", account["token"])
+
+
 def test_project_invitation_registration_requires_acceptance(scenario):
     s = scenario
     owner = s.account("owner")

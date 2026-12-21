@@ -68,6 +68,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        receiveInvitation(getIntent());
         files = new ProjectFiles(this);
         online = new OnlineClient(this);
         page = new FrameLayout(this);
@@ -97,6 +98,21 @@ public final class MainActivity extends Activity {
         page.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(page);
         web.loadUrl(ORIGIN + "/index.html");
+    }
+
+    private final java.util.concurrent.atomic.AtomicReference<String> pendingInvitation =
+        new java.util.concurrent.atomic.AtomicReference<>();
+
+    private void receiveInvitation(Intent intent) {
+        Uri uri = intent == null ? null : intent.getData();
+        if (uri != null && "scripter".equals(uri.getScheme()) && "invite".equals(uri.getHost()) &&
+            uri.toString().length() <= 1024) pendingInvitation.set(uri.toString());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receiveInvitation(intent);
+        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('scripter-invitation'))", null);
     }
 
     private WebResourceResponse resource(WebResourceRequest request) {
@@ -158,6 +174,9 @@ public final class MainActivity extends Activity {
                 JSONObject args = new JSONObject(raw);
                 Object result;
                 switch (operation) {
+                    case "takeInvitation":
+                        String invitation = pendingInvitation.getAndSet(null);
+                        return success(invitation == null ? JSONObject.NULL : invitation);
                     case "preferences":
                         result = preferences().isFile() ? new JSONObject(ProjectFiles.read(preferences())) : new JSONObject();
                         break;

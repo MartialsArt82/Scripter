@@ -1,0 +1,1 @@
+ALTER TABLE invites ADD COLUMN successor INTEGER NOT NULL DEFAULT 0 CHECK (successor IN (0,1));

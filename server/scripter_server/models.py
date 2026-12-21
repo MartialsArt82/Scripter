@@ -71,6 +71,8 @@ class Successor(Input):
 class Invite(Input):
     email: EmailStr | None = None
     role: Role = "reader"
+    send_email: bool = False
+    successor: bool = False
     ttl_hours: int = Field(default=72, ge=1, le=168)
     uses: int = Field(default=1, ge=1, le=20)
     chapter_scope: Literal["none", "all", "selected"] = "none"

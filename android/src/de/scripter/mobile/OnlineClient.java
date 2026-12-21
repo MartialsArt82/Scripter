@@ -36,7 +36,7 @@ final class OnlineClient {
     private static final String ALIAS = "scripter-online-session";
     private static final String UUID = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
     private static final String TOKEN = "[A-Za-z0-9_-]{43}";
-    private static final Pattern PATH = Pattern.compile("/v1/(?:server|projects(?:/[a-z0-9./-]+)?|invites/accept|auth/(?:register|verify(?:/request)?|login|me|logout(?:/all)?|reset(?:/request)?|password|account-deletion))(?:\\?[a-zA-Z0-9_=&.-]+)?");
+    private static final Pattern PATH = Pattern.compile("/v1/(?:server|projects(?:/[a-z0-9./-]+)?|invites/(?:accept|inspect)|auth/(?:register|verify(?:/request)?|login|me|logout(?:/all)?|reset(?:/request)?|password|account-deletion))(?:\\?[a-zA-Z0-9_=&.-]+)?");
     private static final Pattern NAME = Pattern.compile("filename=\"([a-zA-Z0-9.-]+)\"");
     private static final long FILE_LIMIT = 80L * 1024 * 1024;
     private static final long JSON_LIMIT = 12L * 1024 * 1024;

@@ -36,6 +36,10 @@ function onlineFixture() {
       confirmation = JSON.parse(options.body);
       return Response.json({ status: 'verified' });
     }
+    if (url.pathname === '/v1/invites/inspect') {
+      assert.equal(JSON.parse(options.body).token, 'i'.repeat(43));
+      return Response.json({ email: 'new-writer@example.com', title: project.title, registration_needed: true });
+    }
     assert.equal(options.headers.authorization, 'Bearer ' + account.token);
     if (url.pathname === '/v1/auth/account-deletion') {
       if (options.method === 'POST') {
@@ -292,6 +296,11 @@ async function run() {
           await waitFor("document.querySelector('#online-status').textContent.includes('wurde gelöscht')");
           assert.deepEqual(fixture.deletion, { confirmation: 'f'.repeat(64), current: 'synthetic-only' });
           assert.equal(await js("state.title"), 'new');
+          const invite = 'scripter://invite?server=' + encodeURIComponent(fixture.origin) + '#invite=' + 'i'.repeat(43);
+          app.emit('open-url', { preventDefault() {} }, invite);
+          await waitFor("document.querySelector('#online-content [name=repeat]')");
+          assert.equal(await js("document.querySelector('#online-content [name=email]').value"), 'new-writer@example.com');
+          assert.equal(await js("document.querySelector('#online-content [name=email]').readOnly"), true);
           console.log(`Scripter native smoke passed on ${process.platform} ${process.arch} (Electron ${process.versions.electron})`);
           resolve();
         } catch (error) { reject(error); }

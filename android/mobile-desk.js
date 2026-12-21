@@ -172,6 +172,8 @@
     mobile: true,
     online: (operation, args = {}) => request('online', { operation, args }),
     openOnlineWebLink: url => request('openUrl', { url }),
+    takeInvitation: async () => call('takeInvitation'),
+    onInvitation: callback => window.addEventListener('scripter-invitation', callback),
     exportFormats: Object.keys(formatTypes),
     get: async () => {
       const prefs = preferences();

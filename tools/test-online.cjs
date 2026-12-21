@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID, createCipheriv, createDecipheriv, randomBytes } = require('node:crypto');
 const { endpoint, makeOnlineBridge, originOf } = require('../online-desktop.cjs');
-const { OnlineError, ProjectSync, Journal, invitationCode } = require('../online-sync.js');
+const { OnlineError, ProjectSync, Journal, invitationCode, invitationLaunch } = require('../online-sync.js');
 
 function memoryStore() {
   const values = new Map();
@@ -102,6 +102,10 @@ test('invitation links match the configured HTTPS server and the intended accoun
   const link = origin + '/account#invite=' + code;
   assert.equal(invitationCode(link, origin, 'invite'), code);
   assert.equal(invitationCode(code, origin, 'invite'), code);
+  const native = 'scripter://invite?server=' + encodeURIComponent(origin) + '#invite=' + code;
+  assert.deepEqual(invitationLaunch(native), { origin, code });
+  assert.throws(() => invitationLaunch(native.replace('https', 'http')), /invalid_link/);
+  assert.throws(() => invitationLaunch(native.replace('#invite=', '#reset=')), /invalid_link/);
   assert.throws(() => invitationCode(link, 'https://other.example', 'invite'), /invalid_link/);
   assert.throws(() => invitationCode(link, origin, 'verify'), /invalid_link/);
   assert.throws(() => originOf('http://test.example'), /invalid_origin/);

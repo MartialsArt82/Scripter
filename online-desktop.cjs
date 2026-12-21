@@ -10,7 +10,7 @@ const { randomUUID } = require('node:crypto');
 const DEFAULT_ORIGIN = 'https://scripter.pwserver.ipv64.de';
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const API_PATH = /^\/v1\/(?:server|projects(?:\/[a-z0-9./-]+)?|invites\/accept|auth\/(?:register|verify(?:\/request)?|login|me|logout(?:\/all)?|reset(?:\/request)?|password|account-deletion))(?:\?[a-zA-Z0-9_=&.-]+)?$/;
+const API_PATH = /^\/v1\/(?:server|projects(?:\/[a-z0-9./-]+)?|invites\/(?:accept|inspect)|auth\/(?:register|verify(?:\/request)?|login|me|logout(?:\/all)?|reset(?:\/request)?|password|account-deletion))(?:\?[a-zA-Z0-9_=&.-]+)?$/;
 const LIMIT = 80 * 1024 * 1024;
 const JSON_LIMIT = 12 * 1024 * 1024;
 

@@ -2,7 +2,7 @@
 
 (() => {
   const ui = scripterOnlineText;
-  const { OnlineError, response, diskStore, accountKey, manuscript, ProjectSync, invitationCode } = scripterOnlineSync;
+  const { OnlineError, response, diskStore, accountKey, manuscript, ProjectSync, invitationCode, invitationLaunch } = scripterOnlineSync;
   const store = diskStore();
   const entry = $('#online-workspace');
   const dialog = $('#online-dialog');
@@ -58,7 +58,7 @@
       invalid_or_expired_invitation: 'invalidLink',
       invalid_input: 'invalidInput', file_limit: 'limit',
       online_unavailable: 'unavailable', password_mismatch: 'passwordMismatch', invitation_required: 'registrationClosed',
-      incorrect_password: 'incorrectPassword', deletion_plan_changed: 'deletionPlanChanged', successor_unavailable: 'successorUnavailable'
+      incorrect_password: 'incorrectPassword', deletion_plan_changed: 'deletionPlanChanged', successor_unavailable: 'successorUnavailable', successor_exists: 'successorExists'
     };
     return messages[code] || ({ 400: 'invalidInput', 401: 'signInAgain', 403: 'permission', 404: 'permission',
       409: 'stale', 413: 'limit', 415: 'invalidInput', 422: 'invalidInput', 429: 'rate', 507: 'limit' })[error.status] || 'unavailable';
@@ -100,6 +100,7 @@
       if (lockWorkspace) workspace.inert = false;
       panel.setAttribute('aria-busy', 'false');
       busy = false;
+      if (queuedInvitation) queueMicrotask(checkInvitations);
     }
   }
 
@@ -203,36 +204,46 @@
       response(await bridge('login', Object.fromEntries(data)));
       await start();
     });
-    template(signIn + controls(button('register', showRegistration),
+    template(signIn + controls(button('register', () => showRegistration()), button('accept', showAcceptInvitation),
       button('forgotPassword', () => showResetRequest(panel.querySelector('[name="email"]').value))) +
       section('server', originForm), 'account');
   }
 
-  function showRegistration() {
+  function showRegistration(invitation) {
     commands = new Map();
     template(heading('register') + form('register',
-      field('email', email()) + field('name', input('name', '', 'required maxlength="180" autocomplete="nickname"')) +
+      field('email', invitation?.email ? input('email', invitation.email, 'type="email" readonly required') : email()) +
+      field('name', input('name', '', 'required maxlength="180" autocomplete="nickname"')) +
       newPasswordFields(), async data => {
         const password = matchingPassword(data);
         const email = data.get('email');
         const name = data.get('name');
-        await api('/auth/register', 'POST', { email, name, verification: 'code' });
-        showRegistrationConfirmation(email, name, password);
+        const payload = { email, name, verification: 'code', ...(invitation ? { invitation: invitation.code } : {}) };
+        await api('/auth/register', 'POST', payload);
+        showRegistrationConfirmation(payload, password, invitation);
       }), 'registration');
   }
 
-  function showRegistrationConfirmation(email, name, password) {
+  function showRegistrationConfirmation(payload, password, invitation) {
+    const { email, name } = payload;
     commands = new Map();
     template(heading('finishRegistration') + '<p>' + esc(ui('registrationMail')) + '</p><p><strong>' +
       esc(email) + '</strong></p>' +
       form('finishRegistration', field('registrationCode', input('code', '',
         'inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required')), async data => {
         await api('/auth/verify', 'POST', { code: data.get('code'), email, name, password });
+        if (invitation) {
+          const credentials = { email, password };
+          password = '';
+          response(await bridge('login', credentials));
+          profile = await bridge('status');
+          return showInvitationEntry(invitation);
+        }
         password = '';
         await showAccount();
         say('saved');
       }) + controls(button('resendCode', async () => {
-        await api('/auth/register', 'POST', { email, name, verification: 'code' });
+        await api('/auth/register', 'POST', payload);
         say('mailSent');
       })), 'registrationConfirm');
   }
@@ -289,19 +300,59 @@
       (projects ? '<ul class="online-list">' + projects + '</ul>' : '') + action, 'accountDeletion');
   }
 
-  function invitationForm() {
-    return form('accept', field('link', link('invite')), async data => {
-      const current = await api('/server');
-      await api('/invites/accept', 'POST', { token: token(data, 'invite') }, current.generation);
-      await loadProjects();
-      showProjects();
-      say('saved');
-    });
+  async function acceptInvitation(code) {
+    const current = await api('/server');
+    const accepted = await api('/invites/accept', 'POST', { token: code }, current.generation);
+    await loadProjects();
+    const item = projects.find(candidate => candidate.id === accepted.project);
+    if (!item) throw new OnlineError(404, 'not_found');
+    await openProject(item);
+  }
+
+  async function inspectInvitation(code) {
+    const info = await api('/invites/inspect', 'POST', { token: code });
+    showInvitationEntry({ ...info, code });
+  }
+
+  function showInvitationEntry(invitation) {
+    commands = new Map();
+    const title = '<h3>' + esc(invitation.title) + '</h3>';
+    if (profile.account) {
+      template(title + '<p>' + esc(profile.account.name) + '</p>' + controls(
+        button('accept', () => acceptInvitation(invitation.code)),
+        button('signOut', async () => {
+          await bridge('logout');
+          profile = await bridge('status');
+          await inspectInvitation(invitation.code);
+        })), 'acceptInvitation');
+      return;
+    }
+    if (invitation.registration_needed) return showRegistration(invitation);
+    const address = invitation.email ? input('email', invitation.email, 'type="email" readonly required') : email();
+    template(title + form('signIn', field('email', address) + field('password', password()), async data => {
+      response(await bridge('login', Object.fromEntries(data)));
+      profile = await bridge('status');
+      showInvitationEntry(invitation);
+    }) + controls(button('register', () => showRegistration(invitation))), 'acceptInvitation');
   }
 
   function showAcceptInvitation() {
     commands = new Map();
-    template(heading('accept') + invitationForm(), 'acceptInvitation');
+    template(heading('accept') + form('accept', field('link', link('invite')),
+      data => inspectInvitation(token(data, 'invite'))), 'acceptInvitation');
+  }
+
+  async function handleInvitationLaunch({ origin, code }) {
+    profile = await bridge('status');
+    if (profile.origin === origin) return inspectInvitation(code);
+    if (profile.account) throw new OnlineError(409, 'sign_out_first');
+    commands = new Map();
+    template(heading('server') + '<p>' + esc(origin) + '</p>' +
+      controls(button('continueInvitation', async () => {
+        await bridge('configure', { origin });
+        profile = await bridge('status');
+        return inspectInvitation(code);
+      })), 'acceptInvitation');
   }
 
   async function clearIdentity() {
@@ -850,8 +901,10 @@
     commands = new Map();
     const path = projectPath() + '/members/' + member.id, epoch = generation();
     const options = levels.slice(0, ceiling[member.role] + 1).map(level => [level, level]);
-    const changes = canWrite() ? form('save', field('members', select('role', roles.map(role => [role, roleKeys[role]]), member.role)),
+    const changes = canWrite() ? form('save', field('members', select('role', [...roles.map(role => [role, roleKeys[role]]), ['successor', 'successor']],
+      member.successor ? 'successor' : member.role)),
       async data => {
+        if (data.get('role') === 'successor') return member.successor ? showMembers() : confirmSuccessor(member);
         await api(path, 'PATCH', { role: data.get('role') }, epoch);
         await showMembers();
       }) : '';
@@ -878,8 +931,10 @@
     const invited = await api(path);
     commands = new Map();
     const inviteForm = canWrite() ? form('invite',
-      field('optionalEmail', email('email', false)) +
-      field('members', select('role', roles.map(role => [role, roleKeys[role]]), 'reader')) +
+      field('email', email()) +
+      field('members', select('role', [...roles.map(role => [role, roleKeys[role]]), ['successor', 'successor']], 'reader')) +
+      '<div data-successor-warning hidden><p>' + esc(ui('successorInviteWarning')) + '</p><label><input type="checkbox" name="confirm_successor"> ' +
+      esc(ui('confirmSuccessor')) + '</label></div>' +
       field('scope', select('chapter_scope', [['none', 'none'], ['all', 'all'], ['selected', 'selected']], 'none')) +
       '<div data-online-invite="all" hidden>' + field('defaultRight', select('initial_access',
         [['', 'roleMaximum'], ...levels.map(level => [level, level])], '')) + '</div>' +
@@ -888,8 +943,10 @@
         select('chapter_' + item.id, levels.map(level => [level, level]), 'none') + '</label>').join('') :
         '<p>' + esc(ui('noChapters')) + '</p>') + '</div>',
     async data => {
-      const role = data.get('role'), scope = data.get('chapter_scope');
-      const body = { role, chapter_scope: scope, ...(data.get('email') ? { email: data.get('email') } : {}) };
+      const successor = data.get('role') === 'successor', scope = data.get('chapter_scope');
+      if (successor && !data.has('confirm_successor')) throw new OnlineError(400, 'invalid_input');
+      const body = { role: successor ? 'author' : data.get('role'), chapter_scope: scope, email: data.get('email'),
+        send_email: true, successor };
       if (scope === 'all' && data.get('initial_access')) body.initial_access = data.get('initial_access');
       if (scope === 'selected') {
         body.chapters = Object.fromEntries(index.chapters.map(item => [item.id, data.get('chapter_' + item.id)])
@@ -897,9 +954,9 @@
         if (!Object.keys(body.chapters).length) throw new OnlineError(400, 'invalid_input');
       }
       const result = await api(path, 'POST', body, epoch);
-      showInvitationLink(result.link);
+      showInvitationLink(result.link, result.mail_queued ? 'invitationMailQueued' : 'invitationMailUnavailable');
     }) : '';
-    const rows = invited.map(item => '<li><span>' + esc(item.email || ui(roleKeys[item.role])) + '</span><time>' +
+    const rows = invited.map(item => '<li><span>' + esc(item.email || ui(roleKeys[item.role])) + (item.successor ? ' · ' + esc(ui('successor')) : '') + '</span><time>' +
       esc(new Date(item.expires * 1000).toLocaleString(document.documentElement.lang)) + '</time>' +
       controls(...(canWrite() ? [button('rotate', () => confirmInProject('rotate', async () => {
         const updated = await api(path + '/' + item.id + '/rotate', 'POST', undefined, epoch);
@@ -911,9 +968,9 @@
     template(navigation('inviteLinks') + inviteForm + '<ul class="online-list">' + rows + '</ul>', 'invitations');
   }
 
-  function showInvitationLink(value) {
+  function showInvitationLink(value, message) {
     commands = new Map();
-    template(navigation('inviteLinks') + field('link', input('created_link', value, 'readonly')) +
+    template(navigation('inviteLinks') + (message ? '<p>' + esc(ui(message)) + '</p>' : '') + field('link', input('created_link', value, 'readonly')) +
       controls(button('copy', async () => { await window.desk.copy(value); say('copied'); }),
         button('back', showInvitations)), 'inviteLink');
   }
@@ -1140,6 +1197,13 @@
     strength.querySelector('small').textContent = value ? label : '';
   });
   panel.addEventListener('change', event => {
+    if (event.target.name === 'role') {
+      const warning = event.target.form?.querySelector('[data-successor-warning]');
+      if (warning) {
+        warning.hidden = event.target.value !== 'successor';
+        warning.querySelector('input').required = !warning.hidden;
+      }
+    }
     if (event.target.name !== 'chapter_scope') return;
     for (const fields of panel.querySelectorAll('[data-online-invite]')) {
       fields.hidden = fields.dataset.onlineInvite !== event.target.value;
@@ -1262,7 +1326,7 @@
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
   $('#close-online').addEventListener('click', close);
   $('#back-online').addEventListener('click', () => {
-    if (subpage === 'registrationConfirm') return task(showRegistration);
+    if (subpage === 'registrationConfirm') return task(showAccount);
     if (['registration', 'resetRequest', 'changePassword', 'acceptInvitation', 'accountDeletion'].includes(subpage)) return task(showAccount);
     if (['rights', 'successor'].includes(subpage)) return task(showMembers);
     if (subpage === 'revision') return task(showHistory);
@@ -1284,6 +1348,19 @@
     showOnlineDialog();
     task(action);
   }
+  let queuedInvitation;
+  async function receiveInvitation() {
+    const link = await window.desk.takeInvitation?.();
+    if (link) queuedInvitation = typeof link === 'string' ? invitationLaunch(link) : link;
+    if (!queuedInvitation || !state || busy || modal.open) return;
+    const invitation = queuedInvitation;
+    queuedInvitation = null;
+    openOnline(() => handleInvitationLaunch(invitation));
+  }
+  function checkInvitations() { receiveInvitation().catch(() => toast(ui('invalidLink'), true)); }
+  window.desk.onInvitation?.(checkInvitations);
+  window.addEventListener('scripter-ready', checkInvitations);
+  modal.addEventListener('close', checkInvitations);
   entry.addEventListener('click', () => openOnline(start));
   accountButton.addEventListener('click', () => openOnline(async () => {
     profile = await bridge('status');

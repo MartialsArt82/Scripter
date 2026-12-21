@@ -1117,6 +1117,7 @@ Promise.all([window.desk.get(), window.desk.locations()]).then(([project, locati
   writingPreferences = locations.writing;
   applyInterfaceLanguage(locations.uiLanguage);
   startProject(project);
+  window.dispatchEvent(new Event('scripter-ready'));
 }).catch(errorToast);
 window.desk.unavailableProject().then(path => {
   if (path) toast(t("Das letzte Projekt ist derzeit nicht verfügbar. Öffne es erneut, sobald der Ordner erreichbar ist.\n") + path, true);

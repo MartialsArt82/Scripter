@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { makeOnlineBridge } = require('./online-desktop.cjs');
+const { invitationLaunch } = require('./online-sync.js');
 const { randomUUID } = require('node:crypto');
 const { applySpeechRules, voiceHints } = require('./speech.cjs');
 const { normalizeAccess, normalizeWriting, normalizeBookLayout } = require('./appearance.js');
@@ -524,7 +525,19 @@ function rememberWindow(win, filename) {
   win.on('closed', () => clearTimeout(timer));
 }
 
-app.on('second-instance', () => { if (main) { if (main.isMinimized()) main.restore(); main.focus(); } });
+let pendingInvitation;
+function receiveInvitation(value) {
+  try { pendingInvitation = invitationLaunch(value); }
+  catch { return; }
+  if (main && !main.isDestroyed()) main.webContents.send('invitation-available');
+}
+app.on('open-url', (event, url) => { event.preventDefault(); receiveInvitation(url); });
+if (app.isPackaged && !isLinux) app.setAsDefaultProtocolClient('scripter');
+for (const value of process.argv.slice(1)) receiveInvitation(value);
+app.on('second-instance', (_event, argv) => {
+  for (const value of argv.slice(1)) receiveInvitation(value);
+  if (main && !main.isDestroyed()) { if (main.isMinimized()) main.restore(); main.focus(); }
+});
 app.whenReady().then(async () => {
   registry = path.join(app.getPath('userData'), 'zuletzt.json');
   locationFile = path.join(app.getPath('userData'), 'speicherorte.json');
@@ -634,6 +647,11 @@ app.whenReady().then(async () => {
     return action(...args);
   });
   handle('online', makeOnlineBridge({ directory: app.getPath('userData'), safeStorage, dialog, window: () => main }));
+  handle('take-invitation', () => {
+    const invitation = pendingInvitation;
+    pendingInvitation = null;
+    return invitation;
+  });
   handle('online-web-link', url => shell.openExternal(webAddress(url)));
   handle('get', () => state);
   handle('unavailable-project', () => unavailableProject);
