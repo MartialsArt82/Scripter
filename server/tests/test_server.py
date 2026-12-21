@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from io import BytesIO
 import json
+from unittest.mock import MagicMock
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -14,6 +15,7 @@ from scripter_server.cli import administer
 from scripter_server.db import transaction
 from scripter_server.maintenance import backup, restore
 from scripter_server.projects import add_invite
+from scripter_server.security import now, send_mail
 from scripter_server.settings import Settings
 
 PASSWORD = "SyntheticPassphrase!2026"
@@ -130,6 +132,49 @@ def test_public_registration_option_and_rate_limit(tmp_path):
             assert email not in repr(db.execute("SELECT key FROM rate").fetchall())
         response = client.post("/v1/auth/login", json={"email": "invalid", "password": "do-not-echo"})
         assert response.status_code == 422 and "do-not-echo" not in response.text
+
+
+def test_registration_code_is_address_bound_expires_and_is_single_use(tmp_path, monkeypatch):
+    settings = Settings(data=tmp_path, public_registration=True)
+    sent = []
+    numbers = iter((1234567, 2345678))
+    monkeypatch.setattr("scripter_server.accounts.randbelow", lambda _: next(numbers))
+    with TestClient(create_app(settings, lambda _, *mail: sent.append(mail))) as client:
+        s = Scenario(client, settings, sent)
+        email = "register-code@example.com"
+        registration = {"email": email, "name": "Public", "verification": "code"}
+        s.post("/auth/register", registration, status=202)
+        assert sent[-1] == (email, "verify-code", "01234567")
+        proof = {"email": email, "code": sent[-1][2], "password": PASSWORD}
+        s.login(email, status=401)
+        s.post("/auth/verify", {**proof, "email": "other@example.com"}, status=400)
+        with transaction(settings, write=True) as db:
+            row = db.execute("SELECT digest,expires FROM registration_pending WHERE email=?", (email,)).fetchone()
+            assert row["digest"].startswith("$argon2id$")
+            assert now() + 3598 <= row["expires"] <= now() + 3600
+            db.execute("UPDATE registration_pending SET expires=? WHERE email=?", (now(), email))
+        s.post("/auth/verify", proof, status=400)
+        s.post("/auth/register", registration, status=202)
+        assert sent[-1] == (email, "verify-code", "02345678")
+        s.post("/auth/verify", proof, status=400)
+        s.post("/auth/verify", {**proof, "code": sent[-1][2]})
+        s.post("/auth/verify", {**proof, "code": sent[-1][2]}, status=400)
+        s.login(email)
+
+
+def test_registration_and_reset_send_distinct_messages(monkeypatch):
+    smtp = MagicMock()
+    monkeypatch.setattr("scripter_server.security.smtplib.SMTP", lambda *args, **kwargs: smtp)
+    settings = Settings(smtp_host="smtp.example.com", smtp_from="scripter@example.com")
+    send_mail(settings, "writer@example.com", "verify-code", "01234567")
+    send_mail(settings, "writer@example.com", "reset", "a" * 43)
+    calls = smtp.__enter__.return_value.send_message.call_args_list
+    registration, reset = (call.args[0] for call in calls)
+    assert "Registrierungscode" in registration["Subject"]
+    assert "\n01234567\n" in registration.get_content()
+    assert "https://" not in registration.get_content()
+    assert "Passwort zurücksetzen" in reset["Subject"]
+    assert settings.origin + "/account#reset=" + "a" * 43 in reset.get_content()
 
 
 def test_invitation_binding_scope_expiry_and_removal(scenario):

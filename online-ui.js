@@ -54,7 +54,8 @@
       local_storage: 'localError', invalid_origin: 'invalidOrigin', invalid_link: 'invalidLink',
       invalid_credentials: 'signInAgain', sign_out_first: 'signOutFirst', chapter_not_cached: 'noCache',
       draft_exists: 'occupied', generation_changed: 'migration', server_changed: 'migration',
-      invalid_or_expired_token: 'invalidLink', invalid_or_expired_invitation: 'invalidLink',
+      invalid_or_expired_token: subpage === 'registrationConfirm' ? 'invalidCode' : 'invalidLink',
+      invalid_or_expired_invitation: 'invalidLink',
       invalid_input: 'invalidInput', file_limit: 'limit',
       online_unavailable: 'unavailable', password_mismatch: 'passwordMismatch', invitation_required: 'registrationClosed'
     };
@@ -213,21 +214,23 @@
         const password = matchingPassword(data);
         const email = data.get('email');
         const name = data.get('name');
-        await api('/auth/register', 'POST', { email, name });
+        await api('/auth/register', 'POST', { email, name, verification: 'code' });
         showRegistrationConfirmation(email, name, password);
       }), 'registration');
   }
 
   function showRegistrationConfirmation(email, name, password) {
     commands = new Map();
-    template(heading('finishRegistration') + '<p>' + esc(ui('registrationMail')) + '</p>' +
-      form('finishRegistration', field('link', link('verify')), async data => {
-        await api('/auth/verify', 'POST', { token: token(data, 'verify'), email, name, password });
+    template(heading('finishRegistration') + '<p>' + esc(ui('registrationMail')) + '</p><p><strong>' +
+      esc(email) + '</strong></p>' +
+      form('finishRegistration', field('registrationCode', input('code', '',
+        'inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" required')), async data => {
+        await api('/auth/verify', 'POST', { code: data.get('code'), email, name, password });
         password = '';
         await showAccount();
         say('saved');
-      }) + controls(button('resend', async () => {
-        await api('/auth/verify/request', 'POST', { email });
+      }) + controls(button('resendCode', async () => {
+        await api('/auth/register', 'POST', { email, name, verification: 'code' });
         say('mailSent');
       })), 'registrationConfirm');
   }

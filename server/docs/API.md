@@ -6,8 +6,8 @@ Basis `https://scripter.pwserver.ipv64.de/v1`. JSON verwendet UTF-8. IDs sind kl
 
 | Methode und Pfad relativ zu /v1 | Felder und Ergebnis |
 |---|---|
-| POST /auth/register | `email, name, invitation?`. Standardmäßig Einladung erforderlich. `202` und SMTP-Verifizierungslink. Das Passwortfeld ist in diesem Schritt ungültig. |
-| POST /auth/verify | `token, password, name?`. Prüft den E-Mail-Nachweis und setzt das neue Passwort in einer Transaktion. Der Token ist einmalig. |
+| POST /auth/register | `email, name, invitation?, verification?`. `202` und Bestätigungsmail mit Zahlencode bei `verification: "code"`, sonst mit Link für ältere Clients. Das Passwortfeld ist in diesem Schritt ungültig. |
+| POST /auth/verify | `email, code, password, name?` oder `token, password, name?, email?`. Prüft den E-Mail-Nachweis und setzt das neue Passwort in einer Transaktion. Der Nachweis ist einmalig. |
 | POST /auth/verify/request | `email` sendet für eine gültige Vormerkung einen Ersatzcode mit unverändertem Ablaufdatum. |
 | POST /auth/login | `email, password`. Ergebnis `token, expires, id, name`. |
 | GET /auth/me | Eigene `id, email, name`. |
@@ -21,9 +21,9 @@ Basis `https://scripter.pwserver.ipv64.de/v1`. JSON verwendet UTF-8. IDs sind kl
 
 Registrierte Personen können die ursprüngliche Einladung nach E-Mail-Verifizierung öffnen. Browser-Fallback `/account#invite=…` akzeptiert auch manuell eingegebene Codes. Ein Projektlink kann die Registrierung ermöglichen, sein Einlösen für das Projekt erfordert jedoch eine explizite Annahme. Der Browser widerruft seine temporäre Sitzung nach der Annahme.
 
-Eine erfolgreiche Vormerkung belegt einen Einladungsplatz bis zu 30 Minuten. Nach E-Mail-Bestätigung hält ein Projektlink den Platz für die ausdrückliche Annahme bis zu 24 Stunden, jeweils höchstens bis zum Ablauf der Einladung. Registrierungseinladungen werden mit der Bestätigung verbraucht. Widerruf, Rotation und Ablauf geben Platz und Vormerkung frei.
+Eine erfolgreiche Vormerkung belegt einen Einladungsplatz bis zu 60 Minuten. Nach E-Mail-Bestätigung hält ein Projektlink den Platz für die ausdrückliche Annahme bis zu 24 Stunden, jeweils höchstens bis zum Ablauf der Einladung. Registrierungseinladungen werden mit der Bestätigung verbraucht. Widerruf, Rotation und Ablauf geben Platz und Vormerkung frei.
 
-Mit `SCRIPTER_PUBLIC_REGISTRATION=true` beginnt die Registrierung ohne Einladung. Die Schreibwerkstatt sendet zunächst nur E-Mail-Adresse und Anzeigenamen. Beim Abschluss sendet sie den Bestätigungscode, das neue Passwort und die erwartete E-Mail-Adresse. Eine abweichende Adresse lehnt die API ab. Die browserbasierte Passwortvergabe kann den einmaligen Code direkt aus dem Mail-Link übernehmen.
+Mit `SCRIPTER_PUBLIC_REGISTRATION=true` beginnt die Registrierung ohne Einladung. Die Schreibwerkstatt startet die Registrierung mit `email, name, verification: "code"`. Die Mail enthält einen achtstelligen Einmalcode, dessen Argon2id-Hash der Server höchstens eine Stunde speichert. Zum Abschluss sendet der Client `email, code, name?, password` an `/auth/verify`. Ältere Clients können weiterhin eine linkbasierte Registrierung mit `token` abschließen.
 
 `chapter_scope` ist standardmäßig `none`. `all` gewährt die mit `initial_access` gewählte Stufe oder den Rollen-Höchstwert, auch für spätere Kapitel. `selected` erfordert ein Objekt `chapters` mit Kapitel-ID und Stufe. Die Einlösung übernimmt nur darin enthaltene aktive Kapitel. Alle übrigen und künftigen Kapitel starten bei `none`. Die Rollenobergrenze gilt für jede Einzelstufe. Die Einladungsliste enthält `default_level` und die begrenzten Freigaben als numerische Stufen (0–3).
 

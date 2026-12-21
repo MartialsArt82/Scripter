@@ -20,6 +20,7 @@ class Registration(Input):
     email: EmailStr
     name: Title
     invitation: Token | None = None
+    verification: Literal["link", "code"] = "link"
 
 
 class Login(Input):
@@ -33,6 +34,13 @@ class TokenInput(Input):
 
 class RegistrationFinish(TokenInput):
     email: EmailStr | None = None
+    password: Password
+    name: Title | None = None
+
+
+class RegistrationCodeFinish(Input):
+    email: EmailStr
+    code: Annotated[str, StringConstraints(pattern=r"^[0-9]{8}$")]
     password: Password
     name: Title | None = None
 

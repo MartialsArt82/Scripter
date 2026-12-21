@@ -1,4 +1,5 @@
 import logging
+from secrets import randbelow
 
 from fastapi import APIRouter, BackgroundTasks, Request
 
@@ -10,6 +11,15 @@ from .security import (
 )
 
 router = APIRouter(prefix="/v1/auth")
+CODE_LIFETIME = 3600
+
+
+def registration_proof(use_code):
+    if use_code:
+        code = f"{randbelow(100_000_000):08d}"
+        return "verify-code", code, PASSWORD.hash(code)
+    token = secret()
+    return "verify", token, digest(token)
 
 
 def valid_invite(db, token, email):
@@ -67,27 +77,46 @@ def register(data: models.Registration, request: Request, tasks: BackgroundTasks
             invite_capacity(db, invite, email)
         if not pending and db.execute("SELECT count(*) FROM registration_pending").fetchone()[0] >= 1000:
             error(429, "registration_quota")
-        token = secret()
+        use_code = data.verification == "code"
+        purpose, proof, encoded = registration_proof(use_code)
         if pending:
-            db.execute("UPDATE registration_pending SET digest=? WHERE email=?", (digest(token), email))
+            expires = now() + CODE_LIFETIME if use_code and not invite else pending["expires"]
+            db.execute("UPDATE registration_pending SET digest=?,expires=? WHERE email=?", (encoded, expires, email))
         else:
-            expires = min(now() + 1800, invite["expires"]) if invite else now() + 1800
+            expires = now() + (CODE_LIFETIME if use_code else 1800)
+            if invite:
+                expires = min(expires, invite["expires"])
             db.execute("INSERT INTO registration_pending VALUES(?,?,?,?,?,NULL)",
-                       (email, digest(token), data.name, invite_id, expires))
-    deliver(request, tasks, email, "verify", token)
+                       (email, encoded, data.name, invite_id, expires))
+    deliver(request, tasks, email, purpose, proof)
     return {"status": "accepted"}
 
 
 @router.post("/verify")
-def verify(data: models.RegistrationFinish, request: Request):
-    rate_limit(request, "verify")
+def verify(data: models.RegistrationCodeFinish | models.RegistrationFinish, request: Request):
+    by_code = isinstance(data, models.RegistrationCodeFinish)
+    email = str(data.email).casefold() if data.email is not None else None
+    if by_code:
+        rate_limit(request, "verify-code", email, maximum=6, seconds=CODE_LIFETIME, per_peer=120)
+    else:
+        rate_limit(request, "verify")
     settings = request.app.state.settings
     with transaction(settings, write=True) as db:
-        pending = db.execute(
-            "SELECT * FROM registration_pending WHERE digest=? AND expires>? AND account IS NULL",
-            (digest(data.token), now()),
-        ).fetchone()
-        if not pending or data.email is not None and pending["email"] != str(data.email).casefold():
+        if by_code:
+            pending = db.execute(
+                "SELECT * FROM registration_pending WHERE email=? AND expires>? AND account IS NULL",
+                (email, now()),
+            ).fetchone()
+            is_code = pending is not None and pending["digest"].startswith("$argon2id$")
+            matches = match_password(pending["digest"] if is_code else DUMMY, data.code)
+            if not is_code or not matches:
+                error(400, "invalid_or_expired_token")
+        else:
+            pending = db.execute(
+                "SELECT * FROM registration_pending WHERE digest=? AND expires>? AND account IS NULL",
+                (digest(data.token), now()),
+            ).fetchone()
+        if not pending or email is not None and pending["email"] != email:
             error(400, "invalid_or_expired_token")
         invite = None
         if pending["invite"]:
@@ -136,14 +165,14 @@ def resend(data: models.EmailInput, request: Request, tasks: BackgroundTasks):
     rate_limit(request, "verify-mail", email, maximum=3)
     with transaction(request.app.state.settings, write=True) as db:
         pending = db.execute(
-            "SELECT 1 FROM registration_pending WHERE email=? AND expires>? AND account IS NULL",
+            "SELECT digest FROM registration_pending WHERE email=? AND expires>? AND account IS NULL",
             (email, now()),
         ).fetchone()
         if pending:
-            token = secret()
-            db.execute("UPDATE registration_pending SET digest=? WHERE email=?", (digest(token), email))
+            purpose, proof, encoded = registration_proof(pending["digest"].startswith("$argon2id$"))
+            db.execute("UPDATE registration_pending SET digest=? WHERE email=?", (encoded, email))
     if pending:
-        deliver(request, tasks, email, "verify", token)
+        deliver(request, tasks, email, purpose, proof)
     return {"status": "accepted"}
 
 

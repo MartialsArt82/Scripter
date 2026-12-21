@@ -196,15 +196,16 @@ async function run() {
             form.elements.repeat.value = form.elements.password.value;
             form.requestSubmit();
           })()`);
-          await waitFor("document.querySelector('#online-content [name=verify]')");
-          assert.deepEqual(fixture.registration, { email: 'signup@example.com', name: 'Signup' });
+          await waitFor("document.querySelector('#online-content [name=code]')");
+          assert.deepEqual(fixture.registration, { email: 'signup@example.com', name: 'Signup', verification: 'code' });
           await js(`(() => {
             const form = document.querySelector('#online-content form');
-            form.elements.verify.value = 'v'.repeat(43);
+            form.elements.code.value = '01234567';
             form.requestSubmit();
           })()`);
           await waitFor("document.querySelector('#online-content [name=email]')");
           assert.equal(fixture.confirmation.email, 'signup@example.com');
+          assert.equal(fixture.confirmation.code, '01234567');
           assert.equal(fixture.confirmation.password, 'Scripter Has A Fine Password!7');
           await js("document.querySelector('#back-online').click()");
           await waitFor("!document.querySelector('#online-dialog').open");

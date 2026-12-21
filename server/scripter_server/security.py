@@ -144,6 +144,8 @@ def send_mail(settings, email, purpose, token):
         raise OSError("SMTP is not configured")
     texts = {
         "verify": ("Scripter · E-Mail bestätigen", "Bestätige deine E-Mail-Adresse und lege dein Passwort fest."),
+        "verify-code": ("Scripter · Registrierungscode",
+                        "Gib diesen Code in Scripter unter „Registrierung abschließen“ ein:"),
         "reset": ("Scripter · Passwort zurücksetzen", "Setze dein Passwort zurück."),
     }
     subject, description = texts[purpose]
@@ -151,7 +153,12 @@ def send_mail(settings, email, purpose, token):
     mail["Subject"] = subject
     mail["From"] = settings.smtp_from
     mail["To"] = email
-    mail.set_content(description + "\n\n" + settings.origin + "/account#" + purpose + "=" + token)
+    if purpose == "verify-code":
+        mail.set_content(f"{description}\n\n{token}\n\n"
+                         "Der Code ist einmalig und bis zu eine Stunde gültig. "
+                         "Falls du dich nicht registriert hast, kannst du diese E-Mail ignorieren.")
+    else:
+        mail.set_content(description + "\n\n" + settings.origin + "/account#" + purpose + "=" + token)
     context = ssl.create_default_context()
     if settings.smtp_implicit_tls:
         connection = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=8, context=context)
