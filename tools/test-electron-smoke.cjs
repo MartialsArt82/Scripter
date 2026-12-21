@@ -330,8 +330,9 @@ async function run() {
           assert.equal(await js("state.accent"), 'berry');
           await fs.copyFile(path.join(profile, 'new.scrpt'), path.join(profile, 'Unopened.scrpt'));
           await js("document.querySelector('#local-projects').click()");
-          await waitFor("document.querySelector('#online-title').textContent === 'Lokale Projekte' && document.querySelectorAll('#online-content .online-list button').length === 3");
-          assert.ok(await js("Array.from(document.querySelectorAll('#online-content .online-list button')).some(button => button.textContent === 'Unopened')"));
+          await waitFor("document.querySelector('#online-title').textContent === 'Lokale Projekte' && document.querySelector('#online-content .online-list')");
+          const localTitles = await js("Array.from(document.querySelectorAll('#online-content .online-list button'), button => button.textContent).sort()");
+          assert.deepEqual(localTitles, ['Der letzte Sommer', 'Unopened', 'new']);
           assert.equal(await js("document.querySelector('#online-content [aria-current]').textContent"), 'new');
           assert.equal(await js("document.querySelectorAll('#project-options [data-project=save-as]').length"), 0);
           await js("Array.from(document.querySelectorAll('#online-content .online-list button')).find(button => button.textContent === 'Der letzte Sommer').click()");
