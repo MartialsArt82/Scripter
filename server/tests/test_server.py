@@ -221,6 +221,71 @@ def test_invitation_binding_scope_expiry_and_removal(scenario):
     s.post("/invites/accept", {"token": replacement["link"].split("=")[-1]}, stranger["token"], 400)
 
 
+def test_delete_account_removes_unassigned_projects_and_promotes_successor(scenario):
+    s = scenario
+    owner, successor, reader = (s.account(name) for name in ("owner", "successor", "reader"))
+    lost, hidden, _ = s.project(owner["token"])
+    kept, visible, _ = s.project(owner["token"])
+    s.invite(lost, owner["token"], reader["token"], "reader")
+    s.invite(kept, owner["token"], reader["token"], "reader")
+    s.invite(kept, owner["token"], successor["token"], "reader", initial_access="none")
+    nomination = f"/projects/{kept}/successor"
+    s.request("PUT", nomination, reader["token"], 403, json={"account": successor["id"], "confirmed": True})
+    s.request("PUT", nomination, owner["token"], 422, json={"account": successor["id"], "confirmed": False})
+    path = "/auth/account-deletion"
+    before = s.request("GET", path, owner["token"]).json()
+    s.request("PUT", nomination, owner["token"], json={"account": successor["id"], "confirmed": True})
+    kept_chapter = f"/projects/{kept}/chapters/{visible}"
+    s.request("GET", kept_chapter, successor["token"], 404)
+    comment = identifier()
+    s.post(kept_chapter + "/comments", {"id": comment, "body": "Comment to erase"}, owner["token"], 201)
+    s.post(path, {"current": PASSWORD, "confirmation": before["confirmation"]}, owner["token"], 409)
+    plan = s.request("GET", path, owner["token"]).json()
+    s.post(path, {"current": OTHER, "confirmation": plan["confirmation"]}, owner["token"], 400)
+    s.post(path, {"current": PASSWORD, "confirmation": plan["confirmation"]}, owner["token"])
+    s.request("GET", "/auth/me", owner["token"], 401)
+    s.login(owner["email"], status=401)
+    s.request("GET", f"/projects/{lost}/chapters/{hidden}", reader["token"], 404)
+    s.request("GET", kept_chapter, reader["token"])
+    assert s.request("GET", f"/projects/{kept}", successor["token"]).json()["role"] == "owner"
+    s.request("GET", kept_chapter + "/history", successor["token"])
+    comments = s.request("GET", kept_chapter + "/comments", successor["token"]).json()["comments"]
+    assert comments[0]["deleted"] and "body" not in comments[0] and comments[0]["author_name"] != "owner"
+    with transaction(s.settings) as db:
+        assert db.execute("SELECT id FROM accounts WHERE email=?", (owner["email"],)).fetchone() is None
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_admin_erasure_survives_restore_of_pre_deletion_backup(tmp_path):
+    settings = Settings(data=tmp_path / "live")
+    snapshot = tmp_path / "before-erasure.sqlite3"
+    with TestClient(create_app(settings, lambda *_: None)) as client:
+        with transaction(settings, write=True) as db:
+            for name in ("first", "second"):
+                administer(db, settings, Namespace(command="create-user", email=name + "@example.com",
+                                                   name=name, verified=True), PASSWORD)
+        s = Scenario(client, settings, [])
+        first, second = (s.login(name + "@example.com") for name in ("first", "second"))
+        retained, _, _ = s.project(first["token"])
+        erased, _, _ = s.project(first["token"])
+        s.invite(retained, first["token"], second["token"], "reader")
+        # The successor designation was made after this older snapshot.
+        backup(settings, snapshot)
+        s.request("PUT", f"/projects/{retained}/successor", first["token"],
+                  json={"account": second["id"], "confirmed": True})
+        plan = s.request("GET", "/auth/account-deletion", first["token"]).json()
+        with transaction(settings, write=True) as db:
+            administer(db, settings, Namespace(command="delete-user", email="first@example.com",
+                                               confirm=plan["confirmation"]), None)
+    restore(settings, snapshot)
+    with transaction(settings) as db:
+        assert db.execute("SELECT owner,recovery_locked FROM projects WHERE id=?", (retained,)).fetchone()[:] == (second["id"], 1)
+        assert db.execute("SELECT 1 FROM projects WHERE id=?", (erased,)).fetchone() is None
+        assert db.execute("SELECT 1 FROM accounts WHERE email='first@example.com'").fetchone() is None
+        assert db.execute("SELECT 1 FROM account_erasures WHERE account=?", (first["id"],)).fetchone()
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
 def test_project_invitation_registration_requires_acceptance(scenario):
     s = scenario
     owner = s.account("owner")

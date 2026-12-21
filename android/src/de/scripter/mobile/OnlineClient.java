@@ -36,7 +36,7 @@ final class OnlineClient {
     private static final String ALIAS = "scripter-online-session";
     private static final String UUID = "[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
     private static final String TOKEN = "[A-Za-z0-9_-]{43}";
-    private static final Pattern PATH = Pattern.compile("/v1/(?:server|projects(?:/[a-z0-9./-]+)?|invites/accept|auth/(?:register|verify(?:/request)?|login|me|logout(?:/all)?|reset(?:/request)?|password))(?:\\?[a-zA-Z0-9_=&.-]+)?");
+    private static final Pattern PATH = Pattern.compile("/v1/(?:server|projects(?:/[a-z0-9./-]+)?|invites/accept|auth/(?:register|verify(?:/request)?|login|me|logout(?:/all)?|reset(?:/request)?|password|account-deletion))(?:\\?[a-zA-Z0-9_=&.-]+)?");
     private static final Pattern NAME = Pattern.compile("filename=\"([a-zA-Z0-9.-]+)\"");
     private static final long FILE_LIMIT = 80L * 1024 * 1024;
     private static final long JSON_LIMIT = 12L * 1024 * 1024;
@@ -253,7 +253,9 @@ final class OnlineClient {
                 clear();
                 return true;
             case "password":
-                JSONObject password = json("/v1/auth/password", "POST", new JSONObject().put("body", args));
+            case "deleteAccount":
+                String accountRoute = "password".equals(operation) ? "/v1/auth/password" : "/v1/auth/account-deletion";
+                JSONObject password = json(accountRoute, "POST", new JSONObject().put("body", args));
                 if (password.getInt("status") == 200) clear();
                 return password;
             case "request":
@@ -261,7 +263,9 @@ final class OnlineClient {
                 String method = args.optString("method", "GET");
                 // HttpURLConnection on Android supports PATCH in its platform implementation.
                 if (!Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE").contains(method) ||
-                    route.matches("/v1/auth/(?:login|logout(?:/all)?|password)(?:\\?.*)?")) throw new IOException("invalid_request");
+                    route.matches("/v1/auth/(?:login|logout(?:/all)?|password)(?:\\?.*)?") ||
+                    (!"GET".equals(method) && route.matches("/v1/auth/account-deletion(?:\\?.*)?")))
+                    throw new IOException("invalid_request");
                 return json(route, method, args);
             default: throw new IOException("invalid_request");
         }

@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 
 from . import models
 from .db import transaction
+from .erasure import erase_account, erasure_plan
 from .security import (
     DUMMY, PASSWORD, account_token, authorized, digest, error, issue_account_token,
     match_password, now, rate_limit, secret, session_digest, uid,
@@ -136,7 +137,9 @@ def verify(data: models.RegistrationCodeFinish | models.RegistrationFinish, requ
         existing = db.execute("SELECT * FROM accounts WHERE email=?", (pending["email"],)).fetchone()
         if existing and (existing["verified"] or existing["disabled"] or existing["recovery_locked"]):
             error(400, "invalid_or_expired_token")
-        if not existing and db.execute("SELECT count(*) FROM accounts").fetchone()[0] >= 1000:
+        if not existing and db.execute(
+            "SELECT count(*) FROM accounts a WHERE NOT EXISTS (SELECT 1 FROM account_erasures e WHERE e.account=a.id)"
+        ).fetchone()[0] >= 1000:
             error(429, "account_quota")
         name, password_hash = data.name or pending["name"], PASSWORD.hash(data.password)
         if existing:
@@ -251,6 +254,31 @@ def logout_all(request: Request):
         db.execute("UPDATE accounts SET epoch=epoch+1 WHERE id=?", (account["id"],))
         db.execute("DELETE FROM sessions WHERE account=?", (account["id"],))
     return {"status": "revoked"}
+
+
+@router.get("/account-deletion")
+def deletion_preview(request: Request):
+    with authorized(request) as (db, account):
+        return erasure_plan(db, account["id"])
+
+
+@router.post("/account-deletion")
+def delete_account(data: models.AccountDeletion, request: Request):
+    with authorized(request) as (_, account):
+        identifier = account["id"]
+    rate_limit(request, "account-deletion", identifier)
+    if not match_password(account["password"], data.current):
+        error(400, "incorrect_password")
+    with authorized(request, write=True) as (db, current):
+        if current["id"] != identifier or current["epoch"] != account["epoch"]:
+            error(401, "session_required")
+        plan = erasure_plan(db, identifier)
+        if data.confirmation != plan["confirmation"]:
+            error(409, "deletion_plan_changed")
+        if any(item["successor"] and not item["eligible"] for item in plan["projects"]):
+            error(409, "successor_unavailable")
+        erase_account(db, identifier, [(item["id"], item["successor"]) for item in plan["projects"]])
+    return {"status": "deleted"}
 
 
 @router.post("/password")

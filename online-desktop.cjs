@@ -10,7 +10,7 @@ const { randomUUID } = require('node:crypto');
 const DEFAULT_ORIGIN = 'https://scripter.pwserver.ipv64.de';
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
-const API_PATH = /^\/v1\/(?:server|projects(?:\/[a-z0-9./-]+)?|invites\/accept|auth\/(?:register|verify(?:\/request)?|login|me|logout(?:\/all)?|reset(?:\/request)?|password))(?:\?[a-zA-Z0-9_=&.-]+)?$/;
+const API_PATH = /^\/v1\/(?:server|projects(?:\/[a-z0-9./-]+)?|invites\/accept|auth\/(?:register|verify(?:\/request)?|login|me|logout(?:\/all)?|reset(?:\/request)?|password|account-deletion))(?:\?[a-zA-Z0-9_=&.-]+)?$/;
 const LIMIT = 80 * 1024 * 1024;
 const JSON_LIMIT = 12 * 1024 * 1024;
 
@@ -119,7 +119,8 @@ function makeOnlineBridge({ directory, safeStorage, dialog, window, fetchImpl = 
   async function request(args) {
     const { route, method = 'GET', body, generation } = args;
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method) ||
-        ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/logout/all', '/v1/auth/password'].includes(route.split('?')[0])) {
+        ['/v1/auth/login', '/v1/auth/logout', '/v1/auth/logout/all', '/v1/auth/password'].includes(route.split('?')[0]) ||
+        (route.split('?')[0] === '/v1/auth/account-deletion' && method !== 'GET')) {
       throw new Error('invalid_request');
     }
     const response = await send(route, method, body, generation);
@@ -218,8 +219,10 @@ function makeOnlineBridge({ directory, safeStorage, dialog, window, fetchImpl = 
           return true;
         }
         case 'forget': await clear(); return true;
-        case 'password': {
-          const response = await send('/v1/auth/password', 'POST', args);
+        case 'password':
+        case 'deleteAccount': {
+          const route = operation === 'password' ? '/v1/auth/password' : '/v1/auth/account-deletion';
+          const response = await send(route, 'POST', args);
           if (response.ok) await clear();
           return { status: response.status, data: await parseResponse(response) };
         }

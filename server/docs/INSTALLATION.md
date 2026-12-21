@@ -80,3 +80,20 @@ docker compose run --rm --no-deps maintenance python -m scripter_server.cli revo
    ```
 
 Die Vorher-Sicherung hält auch neuere Konfliktfassungen. Vergleiche bei Bedarf beide Datenbankstände in einer isolierten Umgebung. Erhalte lokale Projektentwürfe getrennt. Wiederhole niemals vorgemerkte Offline-Änderungen unter einer anderen Servergeneration ungeprüft.
+
+## Konto administrativ löschen
+
+Im Serververzeichnis zuerst den Löschplan anzeigen. Ein Eigentümerprojekt mit `successor` wird an dieses Mitglied übertragen. Bei `successor: null` wird es dauerhaft aus der aktiven Datenbank gelöscht. Eine gespeicherte Ernennung zu einem derzeit gesperrten Konto blockiert die Löschung. Geänderte Löschpläne brauchen eine neue Vorschau.
+
+```sh
+sudo docker compose run --rm --no-deps -T maintenance \
+  python -m scripter_server.cli preview-delete-user 'nutzer@example.com'
+
+sudo docker compose run --rm --no-deps -T maintenance \
+  python -m scripter_server.cli delete-user 'nutzer@example.com' \
+  --confirm 'WERT_AUS_DEM_FELD_CONFIRMATION'
+```
+
+Die Löschung widerruft die Sitzungen und entfernt personenbezogene Kontodaten. Kommentare des Kontos in erhaltenen Projekten werden geleert. Gemeinsam bearbeitete Manuskripte, Kapitelverläufe und Material erhalten ihre Integrität. Freitext, der von Mitwirkenden kopiert wurde, und bereits verteilte Exporte können personenbezogene Angaben behalten. Alte Sicherungsdateien unterliegen der eigenen Aufbewahrung. Bei der Wiederherstellung eines älteren Snapshots aus einer vorhandenen Live-Datenbank spielt Scripter protokollierte Löschungen und Eigentumsübertragungen erneut ein. Bei einer Wiederherstellung ohne diesen neueren Stand bleiben alle Konten und Projekte bis zur administrativen Freigabe in Quarantäne.
+
+Vor der Aktualisierung auf Schema 3 eine geprüfte Scripter-Sicherung erstellen. Ein älterer Server kann die bereits migrierte Datenbank nicht öffnen. Für eine Rückkehr zu einer älteren Serverversion wäre die Vorher-Sicherung erforderlich.

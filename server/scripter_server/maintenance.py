@@ -7,6 +7,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .db import MIGRATIONS, connect, upgrade_schema
+from .erasure import erase_account
 from .security import DUMMY, now
 
 
@@ -26,7 +27,7 @@ def data_lock(settings, exclusive=False):
 def validate_snapshot(db, allow_legacy=False):
     expected = len(list(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")))
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version != expected and not (allow_legacy and version == 1):
+    if version != expected and not (allow_legacy and 1 <= version < expected):
         raise ValueError("Incompatible snapshot schema")
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise ValueError("Snapshot integrity check failed")
@@ -84,12 +85,28 @@ def backup(settings, destination):
             temp.unlink(missing_ok=True)
 
 
-def quarantine(target, current_id, disabled_accounts, removed, deleted_projects):
+def quarantine(target, current_id, disabled_accounts, removed, deleted_projects, erasures, successors):
     legacy = target.execute("PRAGMA user_version").fetchone()[0] == 1
     upgrade_schema(target)
     restored_id = target.execute("SELECT id FROM server_identity WHERE singleton=1").fetchone()[0]
     if current_id and not legacy and current_id != restored_id:
         raise ValueError("Snapshot belongs to another Scripter server")
+    for account, outcomes in erasures:
+        for project, successor in outcomes:
+            if successor:
+                target.execute(
+                    """INSERT OR IGNORE INTO accounts(id,email,name,password,disabled,recovery_locked)
+                       SELECT ?,?,?,?,1,1 WHERE EXISTS (SELECT 1 FROM projects WHERE id=? AND owner=?)""",
+                    (successor, successor + "@deleted.invalid", "Wiederhergestelltes Konto", DUMMY, project, account),
+                )
+        erase_account(target, account, outcomes)
+    for successor, email, name, disabled in successors:
+        target.execute(
+            """UPDATE accounts SET email=?,name=?,disabled=? WHERE id=? AND email=?
+               AND NOT EXISTS (SELECT 1 FROM accounts WHERE email=?)
+               AND NOT EXISTS (SELECT 1 FROM account_erasures WHERE account=?)""",
+            (email, name, disabled, successor, successor + "@deleted.invalid", email, successor),
+        )
     target.execute(
         "UPDATE server_identity SET id=?,generation=?,restored_at=? WHERE singleton=1",
         (current_id or restored_id, str(uuid4()), now()),
@@ -97,6 +114,7 @@ def quarantine(target, current_id, disabled_accounts, removed, deleted_projects)
     for table in ("sessions", "account_tokens", "presence", "registration_pending", "invites", "rate"):
         target.execute("DELETE FROM " + table)
     target.execute("INSERT OR IGNORE INTO removed_members SELECT project,account FROM members")
+    target.execute("DELETE FROM project_successors")
     target.executemany(
         """INSERT INTO accounts(id,email,name,password,verified,recovery_locked)
            SELECT ?,?,?,?,0,1 WHERE EXISTS (SELECT 1 FROM projects WHERE id=?)
@@ -128,6 +146,7 @@ def restore(settings, source, previous=None):
     with data_lock(settings, exclusive=True), closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db:
         validate_snapshot(db, allow_legacy=True)
         current_id, disabled_accounts, removed, deleted_projects = None, [], [], []
+        erasures, successors = [], []
         prior = None
         if settings.database.exists():
             if source.samefile(settings.database):
@@ -145,6 +164,17 @@ def restore(settings, source, previous=None):
                         source_id = db.execute("SELECT id FROM server_identity WHERE singleton=1").fetchone()
                         if not source_id or current_id != source_id[0]:
                             raise ValueError("Snapshot belongs to another Scripter server")
+                if current_version >= 3:
+                    for row in existing.execute("SELECT account FROM account_erasures ORDER BY sequence"):
+                        outcomes = [tuple(item) for item in existing.execute(
+                            "SELECT project,successor FROM erased_account_projects WHERE account=?", (row[0],),
+                        )]
+                        erasures.append((row[0], outcomes))
+                    successors = [tuple(row) for row in existing.execute(
+                        """SELECT id,email,name,disabled FROM accounts WHERE id IN (
+                           SELECT successor FROM erased_account_projects WHERE successor IS NOT NULL)
+                           AND id NOT IN (SELECT account FROM account_erasures)"""
+                    )]
                 disabled_accounts = [tuple(row) for row in existing.execute("SELECT id,email,name FROM accounts WHERE disabled=1")]
                 removed = [tuple(row) for row in existing.execute(
                     "SELECT r.project,a.id,a.email,a.name FROM removed_members r JOIN accounts a ON a.id=r.account")]
@@ -156,7 +186,7 @@ def restore(settings, source, previous=None):
                     saved.unlink(missing_ok=True)
         temp = snapshot_copy(
             db, settings.database,
-            transform=lambda target: quarantine(target, current_id, disabled_accounts, removed, deleted_projects),
+            transform=lambda target: quarantine(target, current_id, disabled_accounts, removed, deleted_projects, erasures, successors),
             allow_legacy=True,
         )
         try:

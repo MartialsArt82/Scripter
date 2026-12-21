@@ -54,11 +54,33 @@ def create_project(data: models.Project, request: Request):
 def members(project: models.Identifier, request: Request):
     with authorized(request) as (db, account):
         access = membership(db, project, account["id"], owner=True)
-        return [{"id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"], "default_level": row["default_level"]}
+        successor = db.execute("SELECT account FROM project_successors WHERE project=?", (project,)).fetchone()
+        return [{"id": row["id"], "name": row["name"], "email": row["email"], "role": row["role"],
+                 "default_level": row["default_level"], "successor": bool(successor and successor["account"] == row["id"])}
                 for row in db.execute(
                     """SELECT a.id,a.name,a.email,'owner' AS role,NULL AS default_level FROM accounts a WHERE a.id=?
                        UNION ALL SELECT a.id,a.name,a.email,m.role,m.default_level FROM accounts a JOIN members m
                        ON a.id=m.account WHERE m.project=?""", (access["owner"], project))]
+
+
+@router.put("/projects/{project}/successor")
+def set_successor(project: models.Identifier, data: models.Successor, request: Request):
+    with authorized(request, write=True) as (db, account):
+        member = membership(db, project, account["id"], owner=True, manage=True)
+        if member["lifecycle"] == "deleted":
+            error(404, "not_found")
+        if data.account is None:
+            db.execute("DELETE FROM project_successors WHERE project=?", (project,))
+        else:
+            if not db.execute(
+                """SELECT 1 FROM members m JOIN accounts a ON a.id=m.account
+                   WHERE m.project=? AND m.account=? AND a.verified=1 AND a.disabled=0 AND a.recovery_locked=0""",
+                (project, data.account),
+            ).fetchone():
+                error(400, "successor_unavailable")
+            db.execute("""INSERT INTO project_successors VALUES(?,?)
+                          ON CONFLICT(project) DO UPDATE SET account=excluded.account""", (project, data.account))
+    return {"status": "updated"}
 
 
 @router.get("/projects/{project}/rights")

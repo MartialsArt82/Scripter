@@ -9,6 +9,7 @@ from email_validator import validate_email
 
 from .accounts import replace_password
 from .db import migrate, transaction
+from .erasure import erase_account, erasure_plan
 from .maintenance import backup, data_lock, restore
 from .projects import add_invite
 from .security import PASSWORD, now, uid
@@ -44,6 +45,10 @@ def arguments():
     create.add_argument("--verified", action="store_true")
     for name in ("verify-user", "disable-user", "enable-user", "reset-password", "revoke-sessions"):
         commands.add_parser(name).add_argument("email")
+    commands.add_parser("preview-delete-user").add_argument("email")
+    delete = commands.add_parser("delete-user")
+    delete.add_argument("email")
+    delete.add_argument("--confirm", required=True, metavar="PLAN")
     recover = commands.add_parser("recover-user")
     recover.add_argument("email")
     recover.add_argument("--confirm-email-ownership", action="store_true", required=True)
@@ -61,7 +66,8 @@ def arguments():
 def administer(db, settings, args, password):
     command = args.command
     if command == "list-users":
-        for account in db.execute("SELECT id,email,name,verified,disabled,recovery_locked FROM accounts ORDER BY email"):
+        for account in db.execute("""SELECT id,email,name,verified,disabled,recovery_locked FROM accounts a
+                                     WHERE NOT EXISTS (SELECT 1 FROM account_erasures e WHERE e.account=a.id) ORDER BY email"""):
             print(json.dumps(dict(account), ensure_ascii=False))
     elif command == "list-recovery-projects":
         for project in db.execute(
@@ -102,11 +108,25 @@ def administer(db, settings, args, password):
         db.execute("DELETE FROM registration_pending WHERE expires<=?", (timestamp,))
         db.execute("DELETE FROM mutations WHERE created<?", (timestamp - 30 * 86400,))
     else:
-        account = db.execute("SELECT id,disabled,recovery_locked FROM accounts WHERE email=?", (normalize_email(args.email),)).fetchone()
+        account = db.execute(
+            """SELECT id,disabled,recovery_locked FROM accounts a WHERE email=?
+               AND NOT EXISTS (SELECT 1 FROM account_erasures e WHERE e.account=a.id)""",
+            (normalize_email(args.email),),
+        ).fetchone()
         if account is None:
             raise ValueError("Konto nicht gefunden")
         identifier = account["id"]
-        if command == "verify-user":
+        if command in ("preview-delete-user", "delete-user"):
+            plan = erasure_plan(db, identifier)
+            if command == "preview-delete-user":
+                print(json.dumps(plan, ensure_ascii=False, indent=2))
+                return
+            if args.confirm != plan["confirmation"]:
+                raise ValueError("Der Löschplan hat sich geändert. Erstelle eine neue Vorschau.")
+            if any(item["successor"] and not item["eligible"] for item in plan["projects"]):
+                raise ValueError("Ein weiterer Eigentümer ist gesperrt. Prüfe den Löschplan.")
+            erase_account(db, identifier, [(item["id"], item["successor"]) for item in plan["projects"]])
+        elif command == "verify-user":
             replace_password(db, identifier, password)
             db.execute("UPDATE accounts SET verified=1 WHERE id=?", (identifier,))
             db.execute("DELETE FROM account_tokens WHERE account=? AND purpose='verify'", (identifier,))
@@ -141,7 +161,9 @@ def main():
             with data_lock(settings):
                 migrate(settings)
                 if args.command != "init":
-                    with transaction(settings, write=args.command not in ("list-users", "list-recovery-projects")) as db:
+                    with transaction(settings, write=args.command not in (
+                        "list-users", "list-recovery-projects", "preview-delete-user",
+                    )) as db:
                         administer(db, settings, args, password)
     except sqlite3.IntegrityError:
         print("Das Konto oder die Beziehung existiert bereits.", file=sys.stderr)

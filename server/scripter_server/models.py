@@ -58,6 +58,16 @@ class PasswordChange(Input):
     password: Password
 
 
+class AccountDeletion(Input):
+    current: Annotated[str, StringConstraints(min_length=1, max_length=256)]
+    confirmation: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+
+class Successor(Input):
+    account: Identifier | None
+    confirmed: Literal[True]
+
+
 class Invite(Input):
     email: EmailStr | None = None
     role: Role = "reader"

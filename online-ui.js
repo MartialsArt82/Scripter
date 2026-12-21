@@ -57,7 +57,8 @@
       invalid_or_expired_token: subpage === 'registrationConfirm' ? 'invalidCode' : 'invalidLink',
       invalid_or_expired_invitation: 'invalidLink',
       invalid_input: 'invalidInput', file_limit: 'limit',
-      online_unavailable: 'unavailable', password_mismatch: 'passwordMismatch', invitation_required: 'registrationClosed'
+      online_unavailable: 'unavailable', password_mismatch: 'passwordMismatch', invitation_required: 'registrationClosed',
+      incorrect_password: 'incorrectPassword', deletion_plan_changed: 'deletionPlanChanged', successor_unavailable: 'successorUnavailable'
     };
     return messages[code] || ({ 400: 'invalidInput', 401: 'signInAgain', 403: 'permission', 404: 'permission',
       409: 'stale', 413: 'limit', 415: 'invalidInput', 422: 'invalidInput', 429: 'rate', 507: 'limit' })[error.status] || 'unavailable';
@@ -194,7 +195,8 @@
           })) +
         section('server', originForm) + (!profile.durable ? '<p>' + esc(ui('sessionOnly')) + '</p>' : '') +
         controls(button('signOut', () => signOut(false)), button('signOutAll', () => signOut(true)),
-          button('forget', async () => { await bridge('forget'); await clearIdentity(); })), 'account');
+          button('forget', async () => { await bridge('forget'); await clearIdentity(); }),
+          button('deleteAccount', showAccountDeletion)), 'account');
       return;
     }
     const signIn = form('signIn', field('email', email()) + field('password', password()), async data => {
@@ -253,6 +255,38 @@
         await clearIdentity();
         say('saved');
       }), 'changePassword');
+  }
+
+  async function showAccountDeletion() {
+    const plan = await api('/auth/account-deletion');
+    const account = profile.account;
+    const cache = accountCache();
+    commands = new Map();
+    const projects = plan.projects.map(item => '<li><strong>' + esc(item.title) + '</strong><span>' +
+      esc(item.successor ? ui('successor') + ' · ' + item.successor_name : ui('projectWillBeDeleted')) + '</span></li>').join('');
+    const blocked = plan.projects.some(item => item.successor && !item.eligible);
+    const action = blocked ? '<p>' + esc(ui('successorUnavailable')) + '</p>' : form('deleteAccount',
+      field('oldPassword', password('current')) +
+      '<label class="online-consent"><input type="checkbox" required> ' + esc(ui('confirmAccountDeletion')) + '</label>',
+      async data => {
+        try {
+          response(await bridge('deleteAccount', { current: data.get('current'), confirmation: plan.confirmation }));
+        } catch (error) {
+          if (error.message === 'deletion_plan_changed' || error.message === 'successor_unavailable') await showAccountDeletion();
+          throw error;
+        }
+        try {
+          await store.remove(cache);
+          for (const key of await store.keys('project/')) {
+            if (key.split('/')[2] === account.id) await store.remove(key);
+          }
+        } finally {
+          await clearIdentity();
+        }
+        say('accountDeleted');
+      });
+    template(heading('deleteAccount') + '<p>' + esc(ui('accountDeletionWarning')) + '</p>' +
+      (projects ? '<ul class="online-list">' + projects + '</ul>' : '') + action, 'accountDeletion');
   }
 
   function invitationForm() {
@@ -789,13 +823,27 @@
     commands = new Map();
     template(navigation('members') + '<ul class="online-list">' + members.map(member =>
       '<li><div><strong>' + esc(member.name) + '</strong> <small>' + esc(member.email) + '</small></div><span>' +
-      esc(ui(roleKeys[member.role])) + '</span>' + (member.role !== 'owner' ? controls(
+      esc(ui(roleKeys[member.role]) + (member.successor ? ' · ' + ui('successor') : '')) + '</span>' + (member.role !== 'owner' ? controls(
         button('rights', () => memberRights(member, rights)),
+        button(member.successor ? 'removeSuccessor' : 'setSuccessor', () => confirmSuccessor(member)),
         button('removeMember', () => confirmInProject('removeMember', async () => {
           await api(path + '/members/' + member.id, 'DELETE', undefined, epoch);
           await showMembers();
         }))
       ) : '') + '</li>').join('') + '</ul>', 'members');
+  }
+
+  function confirmSuccessor(member) {
+    commands = new Map();
+    const verb = member.successor ? 'removeSuccessor' : 'setSuccessor';
+    template(navigation('members') + heading(verb) + '<p><strong>' + esc(member.name) + '</strong></p><p>' +
+      esc(ui(member.successor ? 'removeSuccessorWarning' : 'successorWarning')) + '</p>' +
+      form(verb, '<label class="online-consent"><input type="checkbox" required> ' + esc(ui('confirmSuccessor')) + '</label>',
+        async () => {
+          await api(projectPath() + '/successor', 'PUT', { account: member.successor ? null : member.id, confirmed: true }, generation());
+          await showMembers();
+          say('saved');
+        }), 'successor');
   }
 
   function memberRights(member, rights) {
@@ -1215,8 +1263,8 @@
   $('#close-online').addEventListener('click', close);
   $('#back-online').addEventListener('click', () => {
     if (subpage === 'registrationConfirm') return task(showRegistration);
-    if (['registration', 'resetRequest', 'changePassword', 'acceptInvitation'].includes(subpage)) return task(showAccount);
-    if (subpage === 'rights') return task(showMembers);
+    if (['registration', 'resetRequest', 'changePassword', 'acceptInvitation', 'accountDeletion'].includes(subpage)) return task(showAccount);
+    if (['rights', 'successor'].includes(subpage)) return task(showMembers);
     if (subpage === 'revision') return task(showHistory);
     if (subpage === 'account' && profile?.account && !workshopOpen()) return task(start);
     return close();

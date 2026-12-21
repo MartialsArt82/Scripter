@@ -20,6 +20,7 @@ function onlineFixture() {
   let canReadEditable = true;
   let release = 'v1.7.2';
   let registration, confirmation;
+  let deletion;
   const fetch = globalThis.fetch;
   globalThis.fetch = async (url, options) => {
     if (String(url) === 'https://api.github.com/repos/MartialsArt82/Scripter/releases/latest') {
@@ -36,6 +37,13 @@ function onlineFixture() {
       return Response.json({ status: 'verified' });
     }
     assert.equal(options.headers.authorization, 'Bearer ' + account.token);
+    if (url.pathname === '/v1/auth/account-deletion') {
+      if (options.method === 'POST') {
+        deletion = JSON.parse(options.body);
+        return Response.json({ status: 'deleted' });
+      }
+      return Response.json({ confirmation: 'f'.repeat(64), projects: [{ title: 'Online novel without successor', successor: null }] });
+    }
     if (url.pathname === '/v1/server') return Response.json(server);
     if (url.pathname === '/v1/projects') return Response.json([project]);
     const root = '/v1/projects/' + project.id;
@@ -64,7 +72,7 @@ function onlineFixture() {
   };
   return {
     origin, editable, revoke() { canReadEditable = false; },
-    get registration() { return registration; }, get confirmation() { return confirmation; },
+    get registration() { return registration; }, get confirmation() { return confirmation; }, get deletion() { return deletion; },
     set latest(tag) { release = tag; }
   };
 }
@@ -266,6 +274,24 @@ async function run() {
           assert.equal(await js("state.settings.font"), 'Courier Prime');
           assert.equal(await js("state.settings.size"), 17);
           assert.equal(await js("state.accent"), 'berry');
+          await js("document.querySelector('#online-account').click()");
+          await waitFor("Array.from(document.querySelectorAll('#online-content button')).some(button => button.textContent === 'Konto löschen')");
+          await js("Array.from(document.querySelectorAll('#online-content button')).find(button => button.textContent === 'Konto löschen').click()");
+          await waitFor("document.querySelector('#online-content').textContent.includes('Online novel without successor')");
+          await js(`(() => {
+            const form = document.querySelector('#online-content form');
+            form.elements.current.value = 'synthetic-only';
+            form.requestSubmit();
+          })()`);
+          assert.equal(fixture.deletion, undefined);
+          await js(`(() => {
+            const form = document.querySelector('#online-content form');
+            form.querySelector('input[type=checkbox]').checked = true;
+            form.requestSubmit();
+          })()`);
+          await waitFor("document.querySelector('#online-status').textContent.includes('wurde gelöscht')");
+          assert.deepEqual(fixture.deletion, { confirmation: 'f'.repeat(64), current: 'synthetic-only' });
+          assert.equal(await js("state.title"), 'new');
           console.log(`Scripter native smoke passed on ${process.platform} ${process.arch} (Electron ${process.versions.electron})`);
           resolve();
         } catch (error) { reject(error); }

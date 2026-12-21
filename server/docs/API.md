@@ -14,6 +14,8 @@ Basis `https://scripter.pwserver.ipv64.de/v1`. JSON verwendet UTF-8. IDs sind kl
 | POST /auth/password | `current, password`. Widerruft alle Sitzungen. |
 | POST /auth/reset/request, POST /auth/reset | `email` anfordern, `token, password` einlösen. Widerruft alle Sitzungen. |
 | POST /auth/logout, POST /auth/logout/all | Aktuelle oder alle Sitzungen widerrufen. |
+| GET /auth/account-deletion | Angemeldetes Konto sieht den eigenen Löschplan und dessen `confirmation`-Wert. |
+| POST /auth/account-deletion | `current, confirmation`. Prüft Passwort und aktuellen Plan. Löscht das eigene Konto und widerruft alle Sitzungen atomar. |
 | POST /projects/{p}/invites | Eigentümer setzt `role, email?, ttl_hours?, uses?, chapter_scope?, chapters?, initial_access?`. Ergebnis `id, expires, link`. Standard 72 h und einmalig. |
 | GET /projects/{p}/invites, DELETE /projects/{p}/invites/{id} | Eigentümer listet offene Einladungen oder widerruft eine. Der Link wird nur beim Erstellen ausgegeben. |
 | POST /projects/{p}/invites/{id}/rotate | Eigentümer erzeugt einen kopierbaren Ersatzlink. Der frühere Link verliert seine Gültigkeit. |
@@ -46,6 +48,7 @@ Nach einer neuen Generation gespeicherte Serverrevisionen und den Servercache ne
 | GET /projects/{p}/deleted-chapters | Eigentümer sieht IDs, Titel und Revisionen gelöschter Kapitel. |
 | POST /projects/{p}/chapters/{c}/restore | Eigentümer sendet `base_revision, operation`. Stellt Kapitel und erhaltene Kommentar- und Verlaufsdaten unter derselben ID mit neuer Manuskriptrevision wieder her. |
 | GET /projects/{p}/members, GET /projects/{p}/rights | Eigentümer sieht Mitglieder und explizite Kapitelrechte. |
+| PUT /projects/{p}/successor | Eigentümer setzt ein bereits aktives Mitglied mit `account, confirmed: true` als Nachfolger ein. `account: null` nimmt die Ernennung zurück. |
 | PATCH /projects/{p}/members/{a}, DELETE /projects/{p}/members/{a} | Rolle ändern oder Mitglied entfernen. |
 | PUT /projects/{p}/members/{a}/default-right | Eigentümer setzt `level` für alle Kapitel ohne Einzelrecht. `null` wählt den Rollen-Höchstwert. Bestehende Einzelrechte haben Vorrang. |
 | PUT /projects/{p}/chapters/{c}/rights/{a} | `level` setzt ein Recht oder `null` für Standard. |
