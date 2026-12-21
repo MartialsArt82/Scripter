@@ -115,7 +115,7 @@ tap_widget 'Online-Projekte'
 find_widget 'Anmelden' >/dev/null
 tap_widget 'Zur lokalen Schreibwerkstatt'
 find_widget 'Navigation öffnen' >/dev/null
-link='scripter://invite?server=https%3A%2F%2Fworkshop.example#invite=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+link='scripter://invite?server=https%3A%2F%2Fworkshop.example&invite=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
 adb -s "$serial" shell am force-stop de.scripter.mobile
 adb -s "$serial" shell "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$link' -p de.scripter.mobile"
 if ! find_widget 'Server bestätigen und Einladung öffnen' >/dev/null; then

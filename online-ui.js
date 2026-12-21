@@ -1353,7 +1353,13 @@
   let queuedInvitation;
   async function receiveInvitation() {
     const link = await window.desk.takeInvitation?.();
-    if (link) queuedInvitation = typeof link === 'string' ? invitationLaunch(link) : link;
+    if (link) {
+      if (typeof link === 'string') queuedInvitation = invitationLaunch(link);
+      else {
+        const origin = new URL(link.origin).origin;
+        queuedInvitation = invitationLaunch('scripter://invite?server=' + encodeURIComponent(origin) + '&invite=' + encodeURIComponent(link.code));
+      }
+    }
     if (!queuedInvitation || !state || busy || modal.open) return;
     const invitation = queuedInvitation;
     queuedInvitation = null;

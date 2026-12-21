@@ -277,7 +277,9 @@ globalThis.scripterOnlineSync = (() => {
     if (url.protocol !== 'scripter:' || url.host !== 'invite' || (url.pathname !== '' && url.pathname !== '/') ||
         url.username || url.password || origin.protocol !== 'https:' || origin.username || origin.password ||
         origin.pathname !== '/' || origin.search || origin.hash) throw new Error('invalid_link');
-    return { origin: origin.origin, code: invitationCode(origin.origin + '/account' + url.hash, origin.origin, 'invite') };
+    const code = url.searchParams.get('invite') || new URLSearchParams(url.hash.slice(1)).get('invite') || '';
+    if (!/^[A-Za-z0-9_-]{43}$/.test(code)) throw new Error('invalid_link');
+    return { origin: origin.origin, code };
   }
 
   return { OnlineError, response, diskStore, accountKey, manuscript, Journal, ProjectSync, invitationCode, invitationLaunch };

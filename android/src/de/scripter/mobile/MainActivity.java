@@ -90,6 +90,7 @@ public final class MainActivity extends Activity {
         web.getSettings().setBlockNetworkLoads(true);
         web.addJavascriptInterface(new Bridge(), "ScripterAndroid");
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) { notifyInvitation(); }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return resource(request);
@@ -100,19 +101,35 @@ public final class MainActivity extends Activity {
         web.loadUrl(ORIGIN + "/index.html");
     }
 
-    private final java.util.concurrent.atomic.AtomicReference<String> pendingInvitation =
+    private final java.util.concurrent.atomic.AtomicReference<JSONObject> pendingInvitation =
         new java.util.concurrent.atomic.AtomicReference<>();
 
     private void receiveInvitation(Intent intent) {
         Uri uri = intent == null ? null : intent.getData();
-        if (uri != null && "scripter".equals(uri.getScheme()) && "invite".equals(uri.getHost()) &&
-            uri.toString().length() <= 1024) pendingInvitation.set(uri.toString());
+        if (uri == null || !"scripter".equals(uri.getScheme()) || !"invite".equals(uri.getHost()) ||
+            uri.toString().length() > 1024) return;
+        try {
+            String code = uri.getQueryParameter("invite");
+            if (code == null && uri.getFragment() != null && uri.getFragment().startsWith("invite="))
+                code = uri.getFragment().substring(7);
+            Uri origin = Uri.parse(uri.getQueryParameter("server"));
+            String path = origin.getPath();
+            if (code == null || !code.matches("[A-Za-z0-9_-]{43}") || !"https".equals(origin.getScheme()) ||
+                origin.getHost() == null || origin.getUserInfo() != null || origin.getQuery() != null ||
+                origin.getFragment() != null || (path != null && !path.isEmpty() && !"/".equals(path))) return;
+            pendingInvitation.set(new JSONObject().put("origin", origin.toString()).put("code", code));
+        } catch (Exception ignored) { /* Ignore malformed external links. */ }
+    }
+
+    private void notifyInvitation() {
+        if (web != null && pendingInvitation.get() != null)
+            web.evaluateJavascript("window.dispatchEvent(new Event('scripter-invitation'))", null);
     }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         receiveInvitation(intent);
-        if (web != null) web.evaluateJavascript("window.dispatchEvent(new Event('scripter-invitation'))", null);
+        notifyInvitation();
     }
 
     private WebResourceResponse resource(WebResourceRequest request) {
@@ -175,7 +192,7 @@ public final class MainActivity extends Activity {
                 Object result;
                 switch (operation) {
                     case "takeInvitation":
-                        String invitation = pendingInvitation.getAndSet(null);
+                        JSONObject invitation = pendingInvitation.getAndSet(null);
                         return success(invitation == null ? JSONObject.NULL : invitation);
                     case "preferences":
                         result = preferences().isFile() ? new JSONObject(ProjectFiles.read(preferences())) : new JSONObject();
