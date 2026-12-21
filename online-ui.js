@@ -321,8 +321,7 @@
       template(title + '<p>' + esc(profile.account.name) + '</p>' + controls(
         button('accept', () => acceptInvitation(invitation.code)),
         button('signOut', async () => {
-          await bridge('logout');
-          profile = await bridge('status');
+          await signOut(false);
           await inspectInvitation(invitation.code);
         })), 'acceptInvitation');
       return;
@@ -345,7 +344,10 @@
   async function handleInvitationLaunch({ origin, code }) {
     profile = await bridge('status');
     if (profile.origin === origin) return inspectInvitation(code);
-    if (profile.account) throw new OnlineError(409, 'sign_out_first');
+    if (profile.account) {
+      await showAccount();
+      throw new OnlineError(409, 'sign_out_first');
+    }
     commands = new Map();
     template(heading('server') + '<p>' + esc(origin) + '</p>' +
       controls(button('continueInvitation', async () => {
