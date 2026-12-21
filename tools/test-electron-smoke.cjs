@@ -106,10 +106,20 @@ async function run() {
       const contents = window.webContents;
       contents.on('render-process-gone', (_gone, details) => reject(new Error(details.reason)));
       const js = code => contents.executeJavaScript(code);
+      let delayOnlineScript = false;
+      contents.session.webRequest.onBeforeRequest((request, done) => {
+        if (delayOnlineScript && request.url.endsWith('/online-ui.js')) {
+          delayOnlineScript = false;
+          // Android can initialize the local project before the online script runs.
+          setTimeout(() => done({}), 750);
+        } else done({});
+      });
       async function reload() {
+        delayOnlineScript = true;
         const reopened = new Promise(resolve => contents.once('did-finish-load', resolve));
         contents.reload();
         await reopened;
+        assert.equal(delayOnlineScript, false, 'Reload must exercise the late online startup');
       }
       const waitFor = async (expression) => {
         for (let attempt = 0; attempt < 80; attempt++) {

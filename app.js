@@ -1113,13 +1113,13 @@ document.addEventListener('keydown', async event => {
   if (event.key === 'Escape' && document.body.classList.contains('focus')) toggleFocus();
 });
 decorate();
-Promise.all([window.desk.get(), window.desk.locations()]).then(([project, locations]) => {
+const scripterReady = Promise.all([window.desk.get(), window.desk.locations()]).then(([project, locations]) => {
   readingAccess = appearance.normalizeAccess(locations.access);
   writingPreferences = locations.writing;
   applyInterfaceLanguage(locations.uiLanguage);
   startProject(project);
-  window.dispatchEvent(new Event('scripter-ready'));
-}).catch(errorToast);
+});
+scripterReady.catch(errorToast);
 window.desk.unavailableProject().then(path => {
   if (path) toast(t("Das letzte Projekt ist derzeit nicht verfügbar. Öffne es erneut, sobald der Ordner erreichbar ist.\n") + path, true);
 }).catch(errorToast);

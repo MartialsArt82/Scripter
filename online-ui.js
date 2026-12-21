@@ -1455,11 +1455,11 @@
     if (url) window.scripterNativeInvitation(url);
   }
   window.desk.onInvitation?.(checkInvitations);
-  window.addEventListener('scripter-ready', async () => {
+  scripterReady.then(async () => {
     try { await receiveInvitation(); }
     catch { toast(ui('invalidLink'), true); }
     if (!busy) task(restoreWorkspace, true);
-  });
+  }, () => {});
   modal.addEventListener('close', checkInvitations);
   entry.addEventListener('click', () => openOnline(start));
   localEntry.addEventListener('click', () => openOnline(showLocalProjects, 'localProjects'));
