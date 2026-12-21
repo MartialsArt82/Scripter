@@ -52,8 +52,17 @@ async function parseResponse(response) {
 function makeOnlineBridge({ directory, safeStorage, dialog, window, fetchImpl = fetch }) {
   const preferences = path.join(directory, 'online-settings.json');
   const vault = path.join(directory, 'online-session.bin');
-  const secure = () => safeStorage.isEncryptionAvailable() &&
-    (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text');
+  const linux = process.platform === 'linux';
+  async function secure() {
+    try {
+      if (!linux) return await safeStorage.isAsyncEncryptionAvailable();
+      return safeStorage.isEncryptionAvailable() &&
+        ['gnome_libsecret', 'kwallet', 'kwallet5', 'kwallet6'].includes(safeStorage.getSelectedStorageBackend());
+    } catch { return false; }
+  }
+  const encrypt = value => linux ? safeStorage.encryptString(value) : safeStorage.encryptStringAsync(value);
+  const decrypt = async value => linux ? safeStorage.decryptString(value) :
+    (await safeStorage.decryptStringAsync(value)).result;
   let session;
 
   async function atomic(filename, value) {
@@ -74,13 +83,17 @@ function makeOnlineBridge({ directory, safeStorage, dialog, window, fetchImpl = 
 
   async function current() {
     if (session === undefined) {
-      session = null;
-      if (secure()) {
-        try {
-          const saved = JSON.parse(safeStorage.decryptString(await fs.readFile(vault)));
-          if (saved.origin === await origin() && TOKEN.test(saved.token) &&
-              UUID.test(saved.id) && saved.expires > Date.now() / 1000) session = saved;
-        } catch { /* The user can sign in anew after keychain changes. */ }
+      try {
+        const encrypted = await fs.readFile(vault);
+        if (!await secure()) return null;
+        const saved = JSON.parse(await decrypt(encrypted));
+        if (saved.origin === await origin() && TOKEN.test(saved.token) &&
+            UUID.test(saved.id) && Number.isSafeInteger(saved.expires) &&
+            saved.expires > Date.now() / 1000) session = saved;
+        else await clear();
+      } catch (error) {
+        if (error.code === 'ENOENT') session = null;
+        // A locked keychain can become available again during this app run.
       }
     }
     if (session?.expires <= Date.now() / 1000) await clear();
@@ -186,7 +199,7 @@ function makeOnlineBridge({ directory, safeStorage, dialog, window, fetchImpl = 
         case 'status': {
           const auth = await current();
           return { origin: await origin(), account: auth ? { id: auth.id, name: auth.name } : null,
-            durable: secure() };
+            durable: await secure() };
         }
         case 'configure': {
           const next = originOf(args.origin);
@@ -205,7 +218,7 @@ function makeOnlineBridge({ directory, safeStorage, dialog, window, fetchImpl = 
           if (!response.ok) return { status: response.status, data };
           if (!TOKEN.test(data.token) || !UUID.test(data.id) || !Number.isSafeInteger(data.expires)) throw new Error('invalid_response');
           const next = { origin: target, token: data.token, id: data.id, name: String(data.name), expires: data.expires };
-          if (secure()) await atomic(vault, safeStorage.encryptString(JSON.stringify(next)));
+          if (await secure()) await atomic(vault, await encrypt(JSON.stringify(next)));
           session = next;
           return { status: response.status, data: { id: next.id, name: next.name } };
         }

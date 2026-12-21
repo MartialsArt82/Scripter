@@ -7,6 +7,7 @@ import android.util.Base64;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -69,10 +70,11 @@ final class OnlineClient {
         return preferences.isFile() ? validatedOrigin(new JSONObject(ProjectFiles.read(preferences)).getString("origin")) : DEFAULT_ORIGIN;
     }
 
-    private SecretKey key() throws Exception {
+    private SecretKey key(boolean create) throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
         if (store.containsAlias(ALIAS)) return (SecretKey) store.getKey(ALIAS, null);
+        if (!create) throw new IOException("online_unavailable");
         KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
         generator.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
@@ -81,7 +83,7 @@ final class OnlineClient {
 
     private void saveSession(JSONObject value) throws Exception {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key());
+        cipher.init(Cipher.ENCRYPT_MODE, key(true));
         byte[] ciphertext = cipher.doFinal(value.toString().getBytes(StandardCharsets.UTF_8));
         ProjectFiles.write(vault, new JSONObject().put("iv", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
             .put("data", Base64.encodeToString(ciphertext, Base64.NO_WRAP)).toString());
@@ -91,19 +93,22 @@ final class OnlineClient {
 
     private JSONObject current() throws Exception {
         if (!loaded) {
-            loaded = true;
-            if (vault.isFile()) {
-                try {
-                    JSONObject encrypted = new JSONObject(ProjectFiles.read(vault));
-                    Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-                    cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128,
-                        Base64.decode(encrypted.getString("iv"), Base64.NO_WRAP)));
-                    JSONObject value = new JSONObject(new String(cipher.doFinal(
-                        Base64.decode(encrypted.getString("data"), Base64.NO_WRAP)), StandardCharsets.UTF_8));
-                    if (origin().equals(value.getString("origin")) && value.getString("token").matches(TOKEN) &&
-                        value.getString("id").matches(UUID) && value.getLong("expires") > System.currentTimeMillis() / 1000)
-                        session = value;
-                } catch (Exception ignored) { /* A changed or unavailable keystore requires fresh sign-in. */ }
+            try {
+                JSONObject encrypted = new JSONObject(ProjectFiles.read(vault));
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(128,
+                    Base64.decode(encrypted.getString("iv"), Base64.NO_WRAP)));
+                JSONObject value = new JSONObject(new String(cipher.doFinal(
+                    Base64.decode(encrypted.getString("data"), Base64.NO_WRAP)), StandardCharsets.UTF_8));
+                if (origin().equals(value.getString("origin")) && value.getString("token").matches(TOKEN) &&
+                    value.getString("id").matches(UUID) && value.getLong("expires") > System.currentTimeMillis() / 1000) {
+                    session = value;
+                    loaded = true;
+                } else clear();
+            } catch (FileNotFoundException ignored) {
+                loaded = !vault.exists();
+            } catch (Exception ignored) {
+                // Retry a temporarily unavailable keystore on the next access.
             }
         }
         if (session != null && session.getLong("expires") <= System.currentTimeMillis() / 1000) clear();

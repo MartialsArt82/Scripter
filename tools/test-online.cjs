@@ -115,8 +115,10 @@ test('invitation links match the configured HTTPS server and the intended accoun
 test('the Electron transport keeps the bearer token in the native vault and revokes it on logout', async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scripter-online-test-'));
   const owner = randomUUID(), token = 'z'.repeat(43), key = randomBytes(32);
+  let locked = false;
   const safeStorage = {
-    isEncryptionAvailable: () => true,
+    isEncryptionAvailable: () => !locked,
+    isAsyncEncryptionAvailable: async () => !locked,
     getSelectedStorageBackend: () => 'kwallet6',
     encryptString(value) {
       const iv = randomBytes(16);
@@ -126,7 +128,9 @@ test('the Electron transport keeps the bearer token in the native vault and revo
     decryptString(value) {
       const cipher = createDecipheriv('aes-256-cbc', key, value.subarray(0, 16));
       return Buffer.concat([cipher.update(value.subarray(16)), cipher.final()]).toString();
-    }
+    },
+    async encryptStringAsync(value) { return this.encryptString(value); },
+    async decryptStringAsync(value) { return { result: this.decryptString(value) }; }
   };
   let auth;
   const opts = { directory, safeStorage, fetchImpl: async (url, options) => {
@@ -147,6 +151,9 @@ test('the Electron transport keeps the bearer token in the native vault and revo
     await assert.rejects(bridge('request', { route: '/v1/auth/login', method: 'POST' }), /invalid_request/);
     await assert.rejects(bridge('configure', { origin: 'https://other.example' }), /sign_out_first/);
     bridge = makeOnlineBridge(opts);
+    locked = true;
+    assert.deepEqual(await bridge('status'), { origin: 'https://test.example', account: null, durable: false });
+    locked = false;
     assert.deepEqual((await bridge('status')).account, { id: owner, name: 'Synthetic' });
     await bridge('request', { route: '/v1/auth/me' });
     assert.equal(auth, 'Bearer ' + token);

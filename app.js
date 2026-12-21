@@ -768,7 +768,7 @@ document.addEventListener('click', event => {
 for (const button of $$('[data-project]')) button.onclick = async () => {
   const action = button.dataset.project;
   closeMobilePanels();
-  if (window.scripterOnlineWorkshop?.projectAction(action)) return;
+  if (document.body.hasAttribute('data-online-workshop') && await window.scripterOnlineWorkshop?.projectAction(action)) return;
   if (action === 'meta') {
     openModal(t("Projektangaben"), field(t("Romantitel"), `<input name="title" value="${esc(state.title)}" maxlength="180" required>`) + field(t("Autorin oder Autor"), `<input name="author" value="${esc(state.author)}" maxlength="180">`) + projectFields(state), data => {
       const title = String(data.get('title')).trim();

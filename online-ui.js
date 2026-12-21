@@ -25,6 +25,7 @@
 
   const bridge = (operation, args = {}) => window.desk.online(operation, args);
   const accountCache = () => accountKey(profile.origin, profile.account.id);
+  const workspaceKey = () => accountCache() + '/last-workspace';
   const projectPath = () => '/projects/' + project.id;
   const chapterPath = id => projectPath() + '/chapters/' + id;
   const canManage = () => connected && project.role === 'owner';
@@ -379,6 +380,27 @@
     showProjects();
   }
 
+  async function restoreWorkspace() {
+    profile = await bridge('status');
+    translateEntry();
+    if (!profile.account || dialog.open || modal.open || queuedInvitation) return;
+    const saved = await store.get(workspaceKey());
+    if (!saved) return;
+    await loadProjects();
+    if (server?.id !== saved.server || dialog.open || modal.open || queuedInvitation) return;
+    const previous = projects.find(item => item.id === saved.project && item.lifecycle !== 'deleted');
+    if (previous) await openProject(previous, saved.chapter);
+  }
+
+  async function rememberWorkspace(chapterId) {
+    const key = workspaceKey();
+    const saved = { server: index.server.id, project: project.id, chapter: chapterId };
+    const previous = await store.get(key);
+    if (previous?.server !== saved.server || previous?.project !== saved.project || previous?.chapter !== saved.chapter) {
+      await store.put(key, saved);
+    }
+  }
+
   async function loadProjects() {
     const key = accountCache();
     try {
@@ -479,6 +501,7 @@
       }
     } else {
       chapter = null;
+      if (connected) await rememberWorkspace(null);
       drawProject();
       await syncStatus();
     }
@@ -506,17 +529,29 @@
   }
 
   async function openChapter(id) {
-    const found = await sync.load(index, id, connected);
+    let found;
+    try { found = await sync.load(index, id, connected); }
+    catch (error) {
+      if (!connected || !isNetwork(error)) throw error;
+      connected = false;
+      found = await sync.load(index, id, false);
+    }
     chapter = found;
     lastEdit = 0;
     if (connected) {
       const path = chapterPath(id);
-      const [comments, presence] = await Promise.all([
-        api(path + '/comments'), api(path + '/presence').catch(() => [])
-      ]);
-      chapter.comments = comments.comments;
-      chapter.presence = presence;
+      try {
+        const [comments, presence] = await Promise.all([
+          api(path + '/comments'), api(path + '/presence').catch(() => [])
+        ]);
+        chapter.comments = comments.comments;
+        chapter.presence = presence;
+      } catch (error) {
+        if (!isNetwork(error)) throw error;
+        connected = false;
+      }
     }
+    await rememberWorkspace(id);
     drawProject();
     await syncStatus();
   }
@@ -580,7 +615,7 @@
       (canManage() ? sidebarButton('rights', 'fingerprint', showMembers) : '') +
       (connected && chapter?.level === 3 ? sidebarButton('history', 'undo-2', showHistory) : '') +
       sidebarButton('drafts', 'file-text', showDrafts) +
-      sidebarButton('local', 'hard-drive', () => closeWorkshop());
+      sidebarButton('local', 'hard-drive', switchToLocal);
     $('#new-chapter').disabled = $('#add-chapter').disabled = !canWrite();
     decorate(actions);
   }
@@ -1311,6 +1346,11 @@
     $(mobile ? '#mobile-navigation' : '#project-menu').focus();
   }
 
+  async function switchToLocal() {
+    await store.remove(workspaceKey());
+    closeWorkshop();
+  }
+
   function close() {
     if (!dialog.open) return false;
     if (busy) return true;
@@ -1376,7 +1416,11 @@
     if (url) window.scripterNativeInvitation(url);
   }
   window.desk.onInvitation?.(checkInvitations);
-  window.addEventListener('scripter-ready', checkInvitations);
+  window.addEventListener('scripter-ready', async () => {
+    try { await receiveInvitation(); }
+    catch { toast(ui('invalidLink'), true); }
+    if (!busy) task(restoreWorkspace, true);
+  });
   modal.addEventListener('close', checkInvitations);
   entry.addEventListener('click', () => openOnline(start));
   accountButton.addEventListener('click', () => openOnline(async () => {
@@ -1435,7 +1479,7 @@
       else if (chapter) task(printOnlineChapter);
       return true;
     },
-    projectAction(action) {
+    async projectAction(action) {
       if (!workshopOpen()) return false;
       if (action === 'meta') {
         if (canManage()) task(showSettings);
@@ -1447,8 +1491,13 @@
         return true;
       }
       if (busy || dirtyError || pendingWrites) return true;
-      closeWorkshop();
-      return false;
+      try {
+        await switchToLocal();
+        return false;
+      } catch {
+        toast(ui('localError'), true);
+        return true;
+      }
     }
   };
 

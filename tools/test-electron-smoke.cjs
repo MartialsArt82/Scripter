@@ -18,6 +18,7 @@ function onlineFixture() {
   const readonly = { ...editable, id: randomUUID(), title: 'Readable', html: '<p>Read only</p>' };
   const account = { id: randomUUID(), name: 'Test author', token: 't'.repeat(43), expires: Math.floor(Date.now() / 1000) + 600 };
   let canReadEditable = true;
+  let reachable = true;
   let release = 'v' + require('../package.json').version;
   let registration, confirmation;
   let deletion;
@@ -27,6 +28,7 @@ function onlineFixture() {
       return Response.json({ tag_name: release, assets: [] });
     }
     if (url.origin !== origin) return fetch(url, options);
+    if (!reachable) throw new Error('Synthetic network interruption');
     if (url.pathname === '/v1/auth/login') return Response.json(account);
     if (url.pathname === '/v1/auth/register') {
       registration = JSON.parse(options.body);
@@ -76,6 +78,7 @@ function onlineFixture() {
   };
   return {
     origin, editable, revoke() { canReadEditable = false; },
+    readonly, set reachable(value) { reachable = value; },
     get registration() { return registration; }, get confirmation() { return confirmation; }, get deletion() { return deletion; },
     set latest(tag) { release = tag; }
   };
@@ -96,6 +99,11 @@ async function run() {
       const contents = window.webContents;
       contents.on('render-process-gone', (_gone, details) => reject(new Error(details.reason)));
       const js = code => contents.executeJavaScript(code);
+      async function reload() {
+        const reopened = new Promise(resolve => contents.once('did-finish-load', resolve));
+        contents.reload();
+        await reopened;
+      }
       const waitFor = async (expression) => {
         for (let attempt = 0; attempt < 80; attempt++) {
           if (await js(expression)) return;
@@ -249,6 +257,19 @@ async function run() {
           await waitFor("document.querySelector('.online-sheet-text')?.textContent === 'Read only'");
           assert.equal(await js("document.querySelector('.online-sheet-text').getAttribute('aria-readonly')"), 'true');
           assert.equal(await js("document.querySelector('#online-editor-view [data-command=bold]').disabled"), true);
+          fixture.readonly.revision++;
+          fixture.readonly.html = '<p>Updated while closed</p>';
+          await reload();
+          await waitFor("document.querySelector('.online-sheet-text')?.textContent === 'Updated while closed'");
+          assert.equal(await js("document.querySelector('#online-chapter-list [aria-current]').textContent"), '03Readable');
+          assert.ok(await js("!document.querySelector('#online-dialog').open"));
+          fixture.reachable = false;
+          await reload();
+          await waitFor("document.querySelector('.online-sheet-text')?.textContent === 'Updated while closed'");
+          assert.ok(await js("document.querySelector('#save-status').textContent.includes('Offline')"));
+          fixture.reachable = true;
+          await js("document.querySelector('#online-project-actions button').click()");
+          await waitFor("document.querySelector('#save-status').textContent === 'Online synchronisiert'");
           await js("document.querySelector('#online-chapter-list button').click()");
           await waitFor("document.querySelector('.online-sheet-text')?.isContentEditable");
           await js(`(() => {
@@ -261,7 +282,7 @@ async function run() {
           await waitFor("document.querySelector('#save-status').textContent === 'Online synchronisiert'");
           assert.equal(fixture.editable.html, 'Synchronized from the writing workspace');
           fixture.revoke();
-          await js("document.querySelector('#online-project-actions button').click()");
+          await reload();
           await waitFor("document.querySelectorAll('#online-chapter-list .chapter-locked').length === 2");
           assert.ok(await js("!document.querySelector('#online-chapter-list').textContent.includes('Editable')"));
           await js("document.querySelector('#online-project-actions button:last-child').click()");
