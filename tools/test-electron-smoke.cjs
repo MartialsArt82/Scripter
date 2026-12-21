@@ -283,7 +283,7 @@ async function run() {
           assert.equal(fixture.editable.html, 'Synchronized from the writing workspace');
           fixture.revoke();
           await reload();
-          await waitFor("document.querySelectorAll('#online-chapter-list .chapter-locked').length === 2");
+          await waitFor("document.querySelectorAll('#online-chapter-list .chapter-locked').length === 2 && document.querySelector('#online-content').getAttribute('aria-busy') === 'false'");
           assert.ok(await js("!document.querySelector('#online-chapter-list').textContent.includes('Editable')"));
           await js("document.querySelector('#online-project-actions button:last-child').click()");
           await waitFor("document.querySelector('#online-editor-view').hidden && !document.querySelector('#editor-view').hidden");
