@@ -6,6 +6,8 @@
 - Der Kapiteldruck übernimmt Schrift, Abstände und farbige Markierungen. Fenstergröße und Anzeigeeinstellungen bleiben erhalten. Die Rechtschreibprüfung zeigt bis zum Abschluss die übrigen Treffer.
 - Die App prüft beim Start und über die Einstellungen auf neue offizielle Versionen.
 
+Falls sich ein Einladungslink unter Android nicht direkt in Scripter öffnet, kopiere ihn aus der E-Mail und füge ihn unter **Online-Projekte → Einladung annehmen** ein.
+
 Für selbst gehostete Installationen mit Online-Projekten ist der Serverstand aus diesem Release erforderlich. Vor der Migration auf Datenbankschema 4 bitte eine Scripter-Sicherung erstellen.
 
 **English below**
@@ -17,5 +19,7 @@ Für selbst gehostete Installationen mit Online-Projekten ist der Serverstand au
 - Account deletion previews affected novels. A designated successor takes ownership of the novel. Owned online projects without a successor are deleted.
 - Chapter printing preserves fonts, spacing and highlights. Window size and display preferences are retained. The spell check keeps outstanding results until the review is complete.
 - The app checks for new official releases at startup and on demand in settings.
+
+If an invitation link on Android does not open Scripter directly, copy it from the email and paste it under **Online projects → Accept invitation**.
 
 Self-hosted servers need the server code from this release for the new online features. Back up Scripter before migrating the database to schema 4.

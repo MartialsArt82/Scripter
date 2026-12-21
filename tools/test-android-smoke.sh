@@ -113,17 +113,11 @@ tap_widget 'Navigation öffnen'
 tap_widget 'Mein Roman'
 tap_widget 'Online-Projekte'
 find_widget 'Anmelden' >/dev/null
+tap_widget 'Einladung annehmen'
+find_widget 'Link oder Code einfügen' >/dev/null
 tap_widget 'Zur lokalen Schreibwerkstatt'
 find_widget 'Navigation öffnen' >/dev/null
-link='scripter://invite?server=https%3A%2F%2Fworkshop.example&invite=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
-adb -s "$serial" shell am force-stop de.scripter.mobile
-adb -s "$serial" shell "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d '$link' -p de.scripter.mobile"
-if ! find_widget 'Server bestätigen und Einladung öffnen' >/dev/null; then
-  adb -s "$serial" logcat -d -s chromium AndroidRuntime | tail -65 >&2
-  exit 1
-fi
-tap_widget 'Zur lokalen Schreibwerkstatt'
-echo 'Android opened the invitation and required confirmation before changing the server.'
+echo 'Android opened the form for pasting an invitation link or code.'
 tap_widget 'Drucken'
 timeout 35 bash -c '
   until adb -s "$1" shell dumpsys activity activities |
