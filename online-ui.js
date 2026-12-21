@@ -1351,15 +1351,19 @@
     task(action);
   }
   let queuedInvitation;
+  function queueInvitation(link) {
+    const origin = new URL(link.origin).origin;
+    queuedInvitation = invitationLaunch('scripter://invite?server=' + encodeURIComponent(origin) + '&invite=' + encodeURIComponent(link.code));
+  }
+  window.scripterNativeInvitation = json => {
+    try { queueInvitation(JSON.parse(json)); }
+    catch { return false; }
+    checkInvitations();
+    return true;
+  };
   async function receiveInvitation() {
     const link = await window.desk.takeInvitation?.();
-    if (link) {
-      if (typeof link === 'string') queuedInvitation = invitationLaunch(link);
-      else {
-        const origin = new URL(link.origin).origin;
-        queuedInvitation = invitationLaunch('scripter://invite?server=' + encodeURIComponent(origin) + '&invite=' + encodeURIComponent(link.code));
-      }
-    }
+    if (link) queueInvitation(link);
     if (!queuedInvitation || !state || busy || modal.open) return;
     const invitation = queuedInvitation;
     queuedInvitation = null;

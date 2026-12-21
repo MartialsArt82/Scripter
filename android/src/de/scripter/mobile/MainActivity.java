@@ -122,8 +122,11 @@ public final class MainActivity extends Activity {
     }
 
     private void notifyInvitation() {
-        if (web != null && pendingInvitation.get() != null)
-            web.evaluateJavascript("window.dispatchEvent(new Event('scripter-invitation'))", null);
+        JSONObject invitation = pendingInvitation.get();
+        if (web != null && invitation != null) {
+            web.evaluateJavascript("window.scripterNativeInvitation?.(" + JSONObject.quote(invitation.toString()) + ")",
+                handled -> { if ("true".equals(handled)) pendingInvitation.compareAndSet(invitation, null); });
+        }
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -191,9 +194,6 @@ public final class MainActivity extends Activity {
                 JSONObject args = new JSONObject(raw);
                 Object result;
                 switch (operation) {
-                    case "takeInvitation":
-                        JSONObject invitation = pendingInvitation.getAndSet(null);
-                        return success(invitation == null ? JSONObject.NULL : invitation);
                     case "preferences":
                         result = preferences().isFile() ? new JSONObject(ProjectFiles.read(preferences())) : new JSONObject();
                         break;
