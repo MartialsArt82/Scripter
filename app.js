@@ -644,7 +644,7 @@ $('#theme').onclick = async () => {
 $('#help').onclick = () => {
   if (!mobile) return window.desk.help().catch(errorToast);
   openModal(t("Hilfe"), `<p>${esc(t("Öffne die Navigation, um ein Projekt oder Kapitel auszuwählen. Über die Kapitelwerkzeuge bearbeitest du das Schreibziel und prüfst die Rechtschreibung."))}</p>
-    <p>${esc(t("Android speichert Änderungen lokal in der App. Über „Als .scrpt speichern …“ erstellst du eine Datei mit dem Manuskript und allen Anhängen. Unter „Projekt öffnen“ kannst du .scrpt, ältere ZIP-Sicherungen und roman.json importieren."))}</p>
+    <p>${esc(t("Android speichert Änderungen lokal in der App. Über „Projekt sichern“ erstellst du eine Datei mit dem Manuskript und allen Anhängen. Unter „Projekt öffnen“ kannst du .scrpt, ältere ZIP-Sicherungen und roman.json importieren."))}</p>
     <p>${esc(t("Markiere im Manuskript eine Textstelle und wähle Kommentar hinzufügen in der Werkzeugleiste. Die Kommentare erscheinen am rechten Rand. Tippe auf Android auf eine Markierung, um den Kommentar zu öffnen. Kommentare werden mit dem Projekt gespeichert."))}</p>
     <p>${esc(t("Android nutzt die Diktierfunktion des Geräts. Die Transkription importierter Audio- und Videodateien sowie der vollständige Drucksatz stehen in der Desktop-App zur Verfügung."))}</p>`);
 };
@@ -801,9 +801,8 @@ for (const button of $$('[data-project]')) button.onclick = async () => {
 };
 async function runProjectAction(action, discard = false, details) {
   if (projectDialogBusy || imports || recording || transcribing) return toast(t("Beende zuerst die laufende Projektaktion."));
-  const copy = ['backup', 'copy-cloud', 'save-as'].includes(action);
+  const copy = ['backup', 'copy-cloud'].includes(action);
   projectDialogBusy = true;
-  const blockEditing = !mobile && action === 'save-as';
   try {
     if (!copy && !discard) {
       let saved = flush();
@@ -819,21 +818,23 @@ async function runProjectAction(action, discard = false, details) {
         return;
       }
     }
-    if (blockEditing) document.body.inert = true;
     if (copy) {
-      const saved = await window.desk.backup(state, action === 'copy-cloud', action === 'save-as');
+      const saved = await window.desk.backup(state, action === 'copy-cloud');
       if (saved) {
-        if (typeof saved === 'object') startProject(saved);
         toast(action === 'copy-cloud' ? t("Cloud-Kopie gespeichert. Öffne sie über „Cloud-Projekt öffnen“.") : t("Projektsicherung gespeichert."));
       }
     } else {
       const method = action.startsWith('new') ? 'newProject' : 'openProject';
-      const next = await window.desk[method](action.endsWith('-cloud'), details, discard);
-      if (next) startProject(next);
+      const next = action === 'open-local' && details?.id
+        ? await window.desk.openLocalProject(details.id, discard)
+        : await window.desk[method](action.endsWith('-cloud'), details, discard);
+      if (next) {
+        if (action === 'open-local') await window.scripterOnlineWorkshop.localProjectOpened();
+        startProject(next);
+      }
     }
   } catch (error) { errorToast(error); }
   finally {
-    if (blockEditing) document.body.inert = false;
     projectDialogBusy = false;
   }
 }

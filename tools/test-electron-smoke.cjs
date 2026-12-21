@@ -19,6 +19,8 @@ function onlineFixture() {
   const account = { id: randomUUID(), name: 'Test author', token: 't'.repeat(43), expires: Math.floor(Date.now() / 1000) + 600 };
   let canReadEditable = true;
   let reachable = true;
+  let releaseSync;
+  let syncDelay;
   let release = 'v' + require('../package.json').version;
   let registration, confirmation;
   let deletion;
@@ -54,6 +56,7 @@ function onlineFixture() {
     if (url.pathname === '/v1/projects') return Response.json([project]);
     const root = '/v1/projects/' + project.id;
     if (url.pathname === root + '/sync') {
+      if (syncDelay) await syncDelay;
       assert.equal(url.searchParams.get('show_locked'), 'true');
       const row = ({ id, title, revision, comments_revision }, level, position) => ({ id, title, revision, comments_revision, level, position });
       return Response.json({ ...project, server,
@@ -79,6 +82,10 @@ function onlineFixture() {
   return {
     origin, editable, revoke() { canReadEditable = false; },
     readonly, set reachable(value) { reachable = value; },
+    pauseSync() {
+      syncDelay = new Promise(resolve => { releaseSync = resolve; });
+      return () => { syncDelay = null; releaseSync(); };
+    },
     get registration() { return registration; }, get confirmation() { return confirmation; }, get deletion() { return deletion; },
     set latest(tag) { release = tag; }
   };
@@ -90,7 +97,7 @@ async function run() {
   writeFileSync(path.join(profile, 'fenster.json'),
     JSON.stringify({ bounds: { x: 20, y: 30, width: 720, height: 560 }, maximized: false }));
   writeFileSync(path.join(profile, 'speicherorte.json'),
-    JSON.stringify({ access: { zoom: 110, textSize: 23, lineHeight: 1.9, letterSpacing: 0.4 }, writing: { theme: 'dark', font: 'Courier Prime' } }));
+    JSON.stringify({ preferred: profile, access: { zoom: 110, textSize: 23, lineHeight: 1.9, letterSpacing: 0.4 }, writing: { theme: 'dark', font: 'Courier Prime' } }));
   const fixture = onlineFixture();
   app.setAppPath(path.resolve(__dirname, '..'));
   const smoke = new Promise((resolve, reject) => {
@@ -263,6 +270,18 @@ async function run() {
           await waitFor("document.querySelector('.online-sheet-text')?.textContent === 'Updated while closed'");
           assert.equal(await js("document.querySelector('#online-chapter-list [aria-current]').textContent"), '03Readable');
           assert.ok(await js("!document.querySelector('#online-dialog').open"));
+          await js("document.querySelector('#online-project-actions button:nth-last-child(2)').click()");
+          await waitFor("document.querySelector('#online-dialog').open && document.querySelector('#online-content').textContent.includes('Konflikte')");
+          const resumeSync = fixture.pauseSync();
+          try {
+            await js("Array.from(document.querySelectorAll('#online-content button')).find(button => button.textContent === 'Synchronisieren').click()");
+            await waitFor("document.querySelector('#online-status').hasAttribute('data-syncing')");
+            assert.ok(await js("document.querySelector('#online-dialog').open"));
+          } finally { resumeSync(); }
+          await waitFor("!document.querySelector('#online-status').hasAttribute('data-syncing')");
+          assert.ok(await js("document.querySelector('#online-dialog').open"));
+          await js("document.querySelector('#close-online').click()");
+          await waitFor("!document.querySelector('#online-dialog').open && document.querySelector('#online-chapter-list [aria-current]').textContent === '03Readable'");
           fixture.reachable = false;
           await reload();
           await waitFor("document.querySelector('.online-sheet-text')?.textContent === 'Updated while closed'");
@@ -299,6 +318,18 @@ async function run() {
           assert.equal(await js("state.settings.font"), 'Courier Prime');
           assert.equal(await js("state.settings.size"), 17);
           assert.equal(await js("state.accent"), 'berry');
+          await fs.copyFile(path.join(profile, 'new.scrpt'), path.join(profile, 'Unopened.scrpt'));
+          await js("document.querySelector('#local-projects').click()");
+          await waitFor("document.querySelector('#online-title').textContent === 'Lokale Projekte' && document.querySelectorAll('#online-content .online-list button').length === 3");
+          assert.ok(await js("Array.from(document.querySelectorAll('#online-content .online-list button')).some(button => button.textContent === 'Unopened')"));
+          assert.equal(await js("document.querySelector('#online-content [aria-current]').textContent"), 'new');
+          assert.equal(await js("document.querySelectorAll('#project-options [data-project=save-as]').length"), 0);
+          await js("Array.from(document.querySelectorAll('#online-content .online-list button')).find(button => button.textContent === 'Der letzte Sommer').click()");
+          await waitFor("state.title === 'Der letzte Sommer' && !document.querySelector('#online-dialog').open");
+          await js("document.querySelector('#local-projects').click()");
+          await waitFor("Array.from(document.querySelectorAll('#online-content .online-list button')).some(button => button.textContent === 'new')");
+          await js("Array.from(document.querySelectorAll('#online-content .online-list button')).find(button => button.textContent === 'new').click()");
+          await waitFor("state.title === 'new' && !document.querySelector('#online-dialog').open");
           await js("document.querySelector('#online-account').click()");
           await waitFor("Array.from(document.querySelectorAll('#online-content button')).some(button => button.textContent === 'Konto löschen')");
           await js("Array.from(document.querySelectorAll('#online-content button')).find(button => button.textContent === 'Konto löschen').click()");

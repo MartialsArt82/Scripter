@@ -19,6 +19,22 @@
 .online-heading h2 { margin: 0; font-size: clamp(17px, 3vw, 23px); }
 #online-status { padding: 7px clamp(14px, 3vw, 26px); min-height: 34px; color: var(--muted); }
 #online-status[data-error=true] { color: var(--text); background: var(--line); font-weight: 650; }
+[data-syncing]::before {
+  content: '';
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-inline-end: .5em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  vertical-align: -.1em;
+  animation: online-sync-rotate .8s linear infinite;
+}
+@keyframes online-sync-rotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-syncing]::before { animation: none; }
+}
 #online-content { flex: 1; min-height: 0; overflow: auto; padding: 0 clamp(14px, 3vw, 26px) 25px; }
 .password-strength { display: grid; gap: 3px; }
 .password-strength meter { width: 100%; height: 12px; }

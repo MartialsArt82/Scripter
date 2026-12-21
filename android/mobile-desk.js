@@ -144,28 +144,9 @@
     return [book.title, book.author, ...chapters].filter(Boolean).join('\n\n') + '\n';
   }
 
-  function openProject() {
-    return new Promise((resolve, reject) => {
-      const projects = call('projects');
-      const rows = projects.map(project => `<button type="button" class="secondary" data-mobile-project="${esc(project.id)}">${esc(project.title)}</button>`).join('');
-      openModal(t("Projekt öffnen"), `<div class="mobile-project-list">${rows}
-        <button type="button" class="secondary" id="android-import-project">${esc(t(".scrpt, ZIP oder roman.json öffnen"))}</button></div>`);
-      const closed = () => resolve(null);
-      modal.addEventListener('close', closed, { once: true });
-      for (const button of $$('[data-mobile-project]')) button.onclick = () => {
-        modal.removeEventListener('close', closed);
-        try { resolve(selectProject(button.dataset.mobileProject)); } catch (error) { reject(error); }
-        modal.close();
-      };
-      $('#android-import-project').onclick = async () => {
-        modal.removeEventListener('close', closed);
-        modal.close();
-        try {
-          const id = await request('import');
-          resolve(id ? selectProject(id) : null);
-        } catch (error) { reject(error); }
-      };
-    });
+  async function openProject() {
+    const id = await request('import');
+    return id ? selectProject(id) : null;
   }
 
   window.desk = {
@@ -195,9 +176,11 @@
     async zoom(zoom) { call('zoom', { zoom }); },
     newProject: async (_cloud, details) => newProject(details),
     openProject,
-    backup: async (data, _cloud, saveAs) => request('backup', {
+    localProjects: async () => call('projects').map(item => ({ ...item, current: item.id === active })),
+    openLocalProject: async id => selectProject(id),
+    backup: async data => request('backup', {
       project: active, mime: 'application/vnd.scripter.project',
-      filename: fileStem(data.title) + (saveAs ? '' : t(" – Sicherung")) + '.scrpt',
+      filename: fileStem(data.title) + t(" – Sicherung") + '.scrpt',
       contents: JSON.stringify({ ...data, assets })
     }),
     pick: async () => {

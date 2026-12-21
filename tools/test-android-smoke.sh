@@ -111,6 +111,11 @@ tap_widget() {
 
 tap_widget 'Navigation öffnen'
 tap_widget 'Mein Roman'
+tap_widget 'Lokale Projekte'
+find_widget 'Projektdatei öffnen' >/dev/null
+tap_widget 'Mein Roman'
+tap_widget 'Navigation öffnen'
+tap_widget 'Mein Roman'
 tap_widget 'Online-Projekte'
 find_widget 'Anmelden' >/dev/null
 tap_widget 'Einladung annehmen'

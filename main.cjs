@@ -68,15 +68,21 @@ let main, folder, manifest, manifestContents, registry, locationFile, state, the
 let archiveSession;
 let unavailableProject = '';
 let locations = normalizeLocations();
+let localCatalogFile, localCatalog = [];
+const listedLocalProjects = new Map();
 
-function remember(dir, archive) {
+function remember(dir, archive, title) {
   atomic(registry, JSON.stringify({ folder: dir, archive: archive?.filename }));
+  const file = archive?.filename ?? path.join(dir, 'roman.json');
+  localCatalog = [{ file, title }, ...localCatalog.filter(item => item.file !== file)].slice(0, 200);
+  try { atomic(localCatalogFile, JSON.stringify(localCatalog)); }
+  catch { /* The last-project registry remains available if the list cannot be saved. */ }
 }
 function load(dir, rememberProject = true, archive) {
   const filename = path.join(dir, 'roman.json');
   const raw = fs.readFileSync(filename, 'utf8');
   const next = validProject(JSON.parse(raw));
-  if (rememberProject) remember(dir, archive);
+  if (rememberProject) remember(dir, archive, next.title);
   const previous = archiveSession;
   folder = dir;
   manifest = filename;
@@ -213,6 +219,31 @@ function preferredRoot() {
   try { if (locations.preferred && fs.statSync(locations.preferred).isDirectory()) return locations.preferred; }
   catch {}
   return app.getPath('documents');
+}
+
+async function listLocalProjects() {
+  const activeFile = archiveSession?.filename ?? manifest;
+  const entries = new Map([[activeFile, state.title]]);
+  for (const { file, title } of localCatalog) {
+    if (file !== activeFile) entries.set(file, title);
+  }
+  const root = await fsp.realpath(preferredRoot()).catch(() => preferredRoot());
+  const files = await fsp.readdir(root, { withFileTypes: true }).catch(() => []);
+  for (const file of files) {
+    if (!file.isFile() || !/\.scrpt$/i.test(file.name)) continue;
+    const filename = path.join(root, file.name);
+    if (!entries.has(filename)) entries.set(filename, path.basename(filename, path.extname(filename)));
+  }
+  const candidates = await Promise.all([...entries].map(async ([file, title]) => {
+    if (file !== activeFile && !(await fsp.stat(file).catch(() => null))?.isFile()) return null;
+    return { file, title, current: file === activeFile };
+  }));
+  listedLocalProjects.clear();
+  return candidates.filter(Boolean).map(({ file, title, current }) => {
+    const id = randomUUID();
+    listedLocalProjects.set(id, file);
+    return { id, title, current };
+  });
 }
 function packageDestination(destination, root) {
   const filename = /\.scrpt$/i.test(destination) ? destination : destination + '.scrpt';
@@ -541,6 +572,13 @@ app.on('second-instance', (_event, argv) => {
 app.whenReady().then(async () => {
   registry = path.join(app.getPath('userData'), 'zuletzt.json');
   locationFile = path.join(app.getPath('userData'), 'speicherorte.json');
+  localCatalogFile = path.join(app.getPath('userData'), 'lokale-projekte.json');
+  try {
+    const saved = JSON.parse(fs.readFileSync(localCatalogFile, 'utf8'));
+    if (Array.isArray(saved)) localCatalog = saved.filter(item => typeof item?.file === 'string' &&
+      path.isAbsolute(item.file) && (path.basename(item.file) === 'roman.json' || /\.scrpt$/i.test(item.file)) &&
+      typeof item.title === 'string').slice(0, 200);
+  } catch {}
   try { locations = normalizeLocations(JSON.parse(fs.readFileSync(locationFile, 'utf8'))); } catch {}
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
   ui.setLanguage(locations.uiLanguage);
@@ -721,18 +759,27 @@ app.whenReady().then(async () => {
     if (path.basename(actual) !== 'roman.json') throw new Error(t("Wähle eine .scrpt-Datei, eine ZIP-Sicherung oder roman.json."));
     return load(path.dirname(actual));
   });
-  handle('backup', async (draft, cloud, saveAs) => {
+  handle('local-projects', listLocalProjects);
+  handle('open-local-project', async (id, discard) => {
+    const file = listedLocalProjects.get(id);
+    if (!file) return null;
+    if (!discard) await archiveSession?.sync();
+    if (archiveSession?.filename === file || (!archiveSession && file === manifest)) return state;
+    if (/\.scrpt$/i.test(file)) return openPackage(file, undefined, !discard);
+    return load(path.dirname(file));
+  });
+  handle('backup', async (draft, cloud) => {
     const root = cloud ? cloudRoot() : null;
-    const name = fileStem(draft.title) + (cloud || saveAs ? '' : t(" – Sicherung"));
+    const name = fileStem(draft.title) + (cloud ? '' : t(" – Sicherung"));
     const choice = await dialog.showSaveDialog(main, {
-      title: cloud ? t("Projekt als Cloud-Kopie speichern") : t("Als .scrpt speichern …"),
+      title: cloud ? t("Projekt als Cloud-Kopie speichern") : t("Projekt sichern"),
       defaultPath: path.join(root ?? preferredRoot(), name + '.scrpt'), filters: packageFilter()
     });
     if (choice.canceled) return null;
     const destination = packageDestination(choice.filePath, root);
     const snapshot = { ...validProject(draft), assets: state.assets };
     await writeArchive(destination, JSON.stringify(snapshot, null, 2), folder, null);
-    return saveAs ? openPackage(destination) : true;
+    return true;
   });
   handle('pick', async () => {
     const result = await dialog.showOpenDialog(main, { title: t("Material hinzufügen"), properties: ['openFile','multiSelections'] });

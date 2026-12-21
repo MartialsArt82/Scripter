@@ -14,7 +14,7 @@ Android (ab Version 8.0)
   der Erlaubnis für diese Quelle fragt, erteile sie dem Browser oder der
   Dateien-App, aus der du das Paket öffnest.
   Android speichert den Arbeitsstand lokal in der App. Wähle im
-  Projektmenü „Als .scrpt speichern …“, um eine Datei mit Manuskript
+  Projektmenü „Projekt sichern“, um eine Datei mit Manuskript
   und Material zu erstellen. Unter „Projekt öffnen“ kannst du .scrpt,
   frühere Scripter-ZIP-Sicherungen und roman.json einlesen.
   Android-Diktat nutzt den Spracherkenner des Geräts. Zur PDF-Ausgabe im

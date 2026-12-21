@@ -77,7 +77,7 @@ Android verwendet den System-Dateidialog für Material, Projektdateien und Expor
 
 Eine `.scrpt`-Datei ist ein ZIP-Container mit `roman.json` und den Anhängen unter `Material/`. Das Manuskript verwendet formatiertes HTML. Desktop-Projekte werden standardmäßig als `.scrpt` angelegt. Scripter speichert zuerst im lokalen Arbeitsordner und ersetzt das Paket nach erfolgreichem Schreiben. Wenn eine andere Anwendung oder der Cloud-Dienst das Paket geändert hat, kannst du deinen Arbeitsstand als separate Datei sichern.
 
-Vorhandene Projekte lassen sich über `roman.json` oder eine ältere Scripter-ZIP-Sicherung öffnen. Mit **Als .scrpt speichern …** kannst du sie umwandeln. Android speichert das Arbeitsprojekt lokal in der App. Zum Übertragen exportierst du über denselben Menüpunkt eine neue `.scrpt`-Datei und importierst sie auf dem anderen Gerät.
+Vorhandene Projekte lassen sich über `roman.json` oder eine ältere Scripter-ZIP-Sicherung öffnen. Über **Projekt sichern** erstellst du eine `.scrpt`-Kopie, die sich auch auf einem anderen Gerät öffnen lässt. Unter **Lokale Projekte** findest du deine in der App gespeicherten beziehungsweise zuletzt geöffneten Projekte und `.scrpt`-Dateien im gewählten Speicherordner.
 
 Kommentare werden zusammen mit ihren farbigen Markierungen, Antworten und Erledigt-Status gespeichert. Buch- und Manuskriptexporte enthalten den Text ohne Kommentarmarkierungen.
 

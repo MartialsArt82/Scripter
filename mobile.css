@@ -47,5 +47,3 @@
 .mobile-book{font-family:var(--manuscript-font,Georgia);overflow-wrap:anywhere}
 .mobile-book img{max-width:100%;height:auto}
 .mobile-book section{border-top:1px solid var(--line);margin-top:16px}
-.mobile-project-list{display:grid;gap:8px}
-.mobile-project-list button{min-height:44px;white-space:normal;overflow-wrap:anywhere}

@@ -5,6 +5,7 @@
   const { OnlineError, response, diskStore, accountKey, manuscript, ProjectSync, invitationCode, invitationLaunch } = scripterOnlineSync;
   const store = diskStore();
   const entry = $('#online-workspace');
+  const localEntry = $('#local-projects');
   const dialog = $('#online-dialog');
   const panel = $('#online-content');
   const status = $('#online-status');
@@ -105,15 +106,15 @@
     }
   }
 
-  function showOnlineDialog() {
-    $('#online-title').textContent = ui('online');
+  function showOnlineDialog(title = 'online') {
+    $('#online-title').textContent = ui(title);
     $('#close-online').textContent = ui(workshopOpen() ? 'returnToProject' : 'local');
     $('#back-online').textContent = '‹ ' + ui('back');
     if (!dialog.open) dialog.showModal();
   }
 
   function template(html, page) {
-    showOnlineDialog();
+    showOnlineDialog(page === 'localProjects' ? 'localProjects' : 'online');
     panel.innerHTML = html;
     subpage = page;
     panel.scrollTop = 0;
@@ -440,10 +441,24 @@
       await loadProjects();
       await openProject(projects.find(item => item.id === created.id));
     });
-    template(controls(button('sync', async () => { await loadProjects(); showProjects(); }),
+    template(controls(button('sync', () => withSync(async () => {
+      await loadProjects();
+      showProjects();
+      say(connected ? 'synced' : 'offline');
+    })),
       button('drafts', allDrafts), button('account', showAccount)) +
       (rows.length ? '<ul class="online-list">' + rows.join('') + '</ul>' : '<p>' + esc(ui('noProjects')) + '</p>') +
       (connected ? section('newProject', create) + controls(button('accept', showAcceptInvitation), button('import', importProject)) : ''), 'projects');
+  }
+
+  async function showLocalProjects() {
+    const items = await window.desk.localProjects();
+    commands = new Map();
+    const rows = items.map(item => '<li>' +
+      button(item.title || t('Ohne Titel'), () => runProjectAction('open-local', false, { id: item.id }),
+        item.current && !workshopOpen() ? 'aria-current="true"' : '', true) + '</li>');
+    template((rows.length ? '<ul class="online-list">' + rows.join('') + '</ul>' : '<p>' + esc(ui('noLocalProjects')) + '</p>') +
+      controls(button('openLocalFile', () => runProjectAction('open-local'))), 'localProjects');
   }
 
   async function importProject() {
@@ -474,8 +489,9 @@
     await refreshProject(selected);
   }
 
-  async function refreshProject(selected) {
+  async function refreshProject(selected, { keepPanel = false, openFirst = true } = {}) {
     if (!sync || !project) return;
+    const page = subpage;
     subpage = 'project-sync';
     const current = selected ?? chapter?.item.id;
     try {
@@ -490,33 +506,36 @@
       if (!index) throw error;
       say('offline');
     }
-    const wanted = index.chapters.find(item => item.id === current)?.id ?? index.chapters[0]?.id;
+    const wanted = index.chapters.find(item => item.id === current)?.id ?? (openFirst ? index.chapters[0]?.id : undefined);
     if (wanted) {
-      try { await openChapter(wanted); }
+      try { await openChapter(wanted, !keepPanel); }
       catch (error) {
         if (error.message !== 'chapter_not_cached') throw error;
         chapter = null;
-        drawProject();
+        if (!keepPanel) drawProject();
         say('noCache', true);
       }
     } else {
       chapter = null;
-      if (connected) await rememberWorkspace(null);
-      drawProject();
+      if (!keepPanel) {
+        if (connected) await rememberWorkspace(null);
+        drawProject();
+      }
       await syncStatus();
     }
+    if (keepPanel) subpage = page;
   }
 
   function navigation(current) {
     return controls(button('back', async () => { await loadProjects(); showProjects(); }),
-      button('sync', () => refreshProject()),
+      button('sync', refreshFromPanel),
       button('drafts', showDrafts),
       ...(index && connected ? [button('board', showBoard), button('materials', showMaterials),
         button('export', async () => {
           if (await download({ project: project.id })) say('saved');
         })] : []),
       ...(canManage() ? [button('settings', showSettings)] : [])) +
-      '<h3>' + esc(project.title) + '</h3>' +
+      '<h3 data-online-project-title>' + esc(project.title) + '</h3>' +
       (project.lifecycle !== 'active' ? '<p>' + esc(ui(project.lifecycle)) + '</p>' : '') +
       (current ? '<p>' + esc(ui(current)) + '</p>' : '');
   }
@@ -528,7 +547,7 @@
     return true;
   }
 
-  async function openChapter(id) {
+  async function openChapter(id, display = true) {
     let found;
     try { found = await sync.load(index, id, connected); }
     catch (error) {
@@ -551,8 +570,10 @@
         connected = false;
       }
     }
-    await rememberWorkspace(id);
-    drawProject();
+    if (display) {
+      await rememberWorkspace(id);
+      drawProject();
+    }
     await syncStatus();
   }
 
@@ -723,9 +744,27 @@
     progress.value = target ? Math.min(100, 100 * count / target) : 0;
   }
 
-  function refreshFromWorkshop() {
+  async function withSync(action) {
+    const indicator = dialog.open ? status : $('#save-status');
+    indicator.dataset.syncing = '';
     say('syncing');
-    return refreshProject();
+    try { await action(); }
+    finally { delete indicator.dataset.syncing; }
+  }
+
+  function refreshFromWorkshop() {
+    return withSync(() => refreshProject(undefined, { openFirst: false }));
+  }
+
+  function refreshFromPanel() {
+    return withSync(async () => {
+      await refreshProject(undefined, { keepPanel: true, openFirst: false });
+      if (!connected) return;
+      const redraw = { settings: showSettings, members: showMembers, invitations: showInvitations,
+        board: showBoard, materials: showMaterials, drafts: showDrafts };
+      if (redraw[subpage]) await redraw[subpage]();
+      else panel.querySelector('[data-online-project-title]').textContent = project.title;
+    });
   }
 
   function stageWriting() {
@@ -1382,12 +1421,12 @@
     }
   });
 
-  function openOnline(action) {
+  function openOnline(action, title) {
     if (!state || busy || !flush()) return;
     closeMobilePanels();
     $('#project-options').hidden = true;
     $('#project-menu').setAttribute('aria-expanded', 'false');
-    showOnlineDialog();
+    showOnlineDialog(title);
     task(action);
   }
   let queuedInvitation;
@@ -1423,6 +1462,7 @@
   });
   modal.addEventListener('close', checkInvitations);
   entry.addEventListener('click', () => openOnline(start));
+  localEntry.addEventListener('click', () => openOnline(showLocalProjects, 'localProjects'));
   accountButton.addEventListener('click', () => openOnline(async () => {
     profile = await bridge('status');
     await showAccount();
@@ -1449,6 +1489,13 @@
   }
 
   window.scripterOnlineWorkshop = {
+    async localProjectOpened() {
+      if (workshopOpen()) {
+        try { await store.remove(workspaceKey()); }
+        catch { toast(ui('localError'), true); }
+      }
+      closeWorkshop();
+    },
     accent() { return workshopOpen() ? index?.accent : undefined; },
     navigate(name) {
       if (!workshopOpen()) return false;
@@ -1486,7 +1533,7 @@
         else toast(ui(connected ? 'permission' : 'offline'), true);
         return true;
       }
-      if (['backup', 'copy-cloud', 'save-as'].includes(action)) {
+      if (['backup', 'copy-cloud'].includes(action)) {
         task(exportOnlineProject);
         return true;
       }
@@ -1520,6 +1567,7 @@
   }, true);
   function translateEntry() {
     entry.querySelector('[data-online-label]').textContent = ui('online');
+    localEntry.querySelector('[data-local-label]').textContent = ui('localProjects');
     accountButton.lastElementChild.textContent = ui(profile?.account ? 'account' : 'signIn');
   }
   translateEntry();
