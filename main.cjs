@@ -236,13 +236,17 @@ async function listLocalProjects() {
   }
   const candidates = await Promise.all([...entries].map(async ([file, title]) => {
     if (file !== activeFile && !(await fsp.stat(file).catch(() => null))?.isFile()) return null;
-    return { file, title, current: file === activeFile };
+    const actual = await fsp.realpath(file).catch(() => file);
+    return { file, actual, title, current: file === activeFile };
   }));
   listedLocalProjects.clear();
-  return candidates.filter(Boolean).map(({ file, title, current }) => {
+  const seen = new Set();
+  return candidates.filter(Boolean).flatMap(({ file, actual, title, current }) => {
+    if (seen.has(actual)) return [];
+    seen.add(actual);
     const id = randomUUID();
     listedLocalProjects.set(id, file);
-    return { id, title, current };
+    return [{ id, title, current }];
   });
 }
 function packageDestination(destination, root) {
