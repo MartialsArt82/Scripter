@@ -1,4 +1,4 @@
-# Scripter 1.8.1
+# Scripter 1.8.2
 
 Lokale Schreib-App für Romanprojekte unter Windows, macOS, Linux und Android. Installationspakete für Debian/Ubuntu (DEB), Fedora/Nobara (RPM) und Android (APK) sowie portable Desktop-Pakete stehen unter [Releases](https://github.com/MartialsArt82/Scripter/releases).
 

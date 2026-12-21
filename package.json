@@ -1,7 +1,7 @@
 {
   "name": "scripter",
-  "version": "1.8.1",
-  "androidVersionCode": 10801,
+  "version": "1.8.2",
+  "androidVersionCode": 10802,
   "description": "Lokale Schreibwerkstatt für Romane",
   "main": "main.cjs",
   "private": true,
