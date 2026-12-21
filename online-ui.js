@@ -1355,8 +1355,8 @@
     const origin = new URL(link.origin).origin;
     queuedInvitation = invitationLaunch('scripter://invite?server=' + encodeURIComponent(origin) + '&invite=' + encodeURIComponent(link.code));
   }
-  window.scripterNativeInvitation = json => {
-    try { queueInvitation(JSON.parse(json)); }
+  window.scripterNativeInvitation = url => {
+    try { queuedInvitation = invitationLaunch(url); }
     catch { return false; }
     checkInvitations();
     return true;
@@ -1370,6 +1370,11 @@
     openOnline(() => handleInvitationLaunch(invitation));
   }
   function checkInvitations() { receiveInvitation().catch(() => toast(ui('invalidLink'), true)); }
+  if (mobile && location.hash.startsWith('#invitation=')) {
+    const url = new URLSearchParams(location.hash.slice(1)).get('invitation');
+    history.replaceState(null, '', location.pathname + location.search);
+    if (url) window.scripterNativeInvitation(url);
+  }
   window.desk.onInvitation?.(checkInvitations);
   window.addEventListener('scripter-ready', checkInvitations);
   modal.addEventListener('close', checkInvitations);

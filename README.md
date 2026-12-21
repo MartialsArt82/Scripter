@@ -1,4 +1,4 @@
-# Scripter 1.7.2
+# Scripter 1.8.0
 
 Lokale Schreib-App für Romanprojekte unter Windows, macOS, Linux und Android. Installationspakete für Debian/Ubuntu (DEB), Fedora/Nobara (RPM) und Android (APK) sowie portable Desktop-Pakete stehen unter [Releases](https://github.com/MartialsArt82/Scripter/releases).
 
@@ -23,7 +23,7 @@ Unter Linux benötigt der Kapiteldruck aus dem Quellcode das GTK- und Poppler-Hi
 
 ## Optionale Online-Projekte · Phase 2
 
-Unter [Actions → Scripter Phase 3](https://github.com/MartialsArt82/Scripter/actions/workflows/scripter-phase3.yml?query=branch%3Acodex%2Fserver-sync-phase2) findest du das Fedora-/Nobara-RPM für x86_64. Öffne den neuesten Lauf mit erfolgreichem RPM-Build und lade unter **Artifacts** das ZIP **Scripter-Online-Fedora-Nobara-x86_64** herunter. Melde dich dafür bei GitHub an. Entpacke das ZIP und führe im entpackten Ordner `sha256sum -c SHA256SUMS.txt` und anschließend `sudo dnf install ./scripter-*-*.x86_64.rpm` aus. Das Paket aktualisiert eine vorhandene Scripter-Installation. GitHub bewahrt den Download 90 Tage auf.
+Die offiziellen Installationspakete für Fedora/Nobara, Debian/Ubuntu, macOS, Windows und Android stehen unter [GitHub Releases](https://github.com/MartialsArt82/Scripter/releases).
 
 Für Android lade unter **Artifacts** das ZIP **Scripter-Online-Android** aus einem Lauf mit signiertem APK herunter. Entpacke es und öffne die enthaltene APK auf dem Android-Gerät. Das Paket verwendet das Scripter-Zertifikat der bisherigen Releases. Bei einem regulären Update bleiben lokale Projekte erhalten.
 
@@ -56,7 +56,7 @@ Benötigt werden im Runtime-Ordner die Plattformarchive `<ziel>.zip` für Electr
 
 ## GitHub-Release
 
-Der Workflow auf `codex/scripter-print-style` baut vier portable Pakete, das Fedora/Nobara-RPM, das Debian-Paket und die Android-App. Nach der APK-Signaturprüfung und dem Abgleich der SHA-256-Prüfsummen veröffentlicht er die Dateien unter **Assets**.
+Der Release-Workflow für Versions-Tags baut vier portable Pakete, das Fedora/Nobara-RPM, das Debian-Paket und die Android-App. Nach der APK-Signaturprüfung und dem Abgleich der SHA-256-Prüfsummen veröffentlicht er die Dateien unter **Assets**.
 
 `bash tools/release-build.sh /absoluter/ausgabeordner` führt denselben Build unter Linux x64 mit `rpmbuild`, `rpm`, `desktop-file-validate`, `dpkg-deb`, JDK 17 und Android SDK 35 sowie den Entwicklungspaketen für GTK 3 und Poppler GLib aus. Der separate macOS-Job erzeugt die beiden Mac-ZIPs mit `tools/release-macos.sh`. Der Linux-Release-Build erwartet sie im Ausgabeordner.
 

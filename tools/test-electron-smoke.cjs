@@ -18,7 +18,7 @@ function onlineFixture() {
   const readonly = { ...editable, id: randomUUID(), title: 'Readable', html: '<p>Read only</p>' };
   const account = { id: randomUUID(), name: 'Test author', token: 't'.repeat(43), expires: Math.floor(Date.now() / 1000) + 600 };
   let canReadEditable = true;
-  let release = 'v1.7.2';
+  let release = 'v' + require('../package.json').version;
   let registration, confirmation;
   let deletion;
   const fetch = globalThis.fetch;

@@ -98,33 +98,24 @@ public final class MainActivity extends Activity {
         });
         page.addView(web, new FrameLayout.LayoutParams(-1, -1));
         setContentView(page);
-        web.loadUrl(ORIGIN + "/index.html");
+        String invitation = pendingInvitation.getAndSet(null);
+        web.loadUrl(ORIGIN + "/index.html" + (invitation == null ? "" : "#invitation=" + Uri.encode(invitation)));
     }
 
-    private final java.util.concurrent.atomic.AtomicReference<JSONObject> pendingInvitation =
+    private final java.util.concurrent.atomic.AtomicReference<String> pendingInvitation =
         new java.util.concurrent.atomic.AtomicReference<>();
 
     private void receiveInvitation(Intent intent) {
         Uri uri = intent == null ? null : intent.getData();
         if (uri == null || !"scripter".equals(uri.getScheme()) || !"invite".equals(uri.getHost()) ||
             uri.toString().length() > 1024) return;
-        try {
-            String code = uri.getQueryParameter("invite");
-            if (code == null && uri.getFragment() != null && uri.getFragment().startsWith("invite="))
-                code = uri.getFragment().substring(7);
-            Uri origin = Uri.parse(uri.getQueryParameter("server"));
-            String path = origin.getPath();
-            if (code == null || !code.matches("[A-Za-z0-9_-]{43}") || !"https".equals(origin.getScheme()) ||
-                origin.getHost() == null || origin.getUserInfo() != null || origin.getQuery() != null ||
-                origin.getFragment() != null || (path != null && !path.isEmpty() && !"/".equals(path))) return;
-            pendingInvitation.set(new JSONObject().put("origin", origin.toString()).put("code", code));
-        } catch (Exception ignored) { /* Ignore malformed external links. */ }
+        pendingInvitation.set(uri.toString());
     }
 
     private void notifyInvitation() {
-        JSONObject invitation = pendingInvitation.get();
+        String invitation = pendingInvitation.get();
         if (web != null && invitation != null) {
-            web.evaluateJavascript("window.scripterNativeInvitation?.(" + JSONObject.quote(invitation.toString()) + ")",
+            web.evaluateJavascript("window.scripterNativeInvitation?.(" + JSONObject.quote(invitation) + ")",
                 handled -> { if ("true".equals(handled)) pendingInvitation.compareAndSet(invitation, null); });
         }
     }
